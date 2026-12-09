@@ -1,4 +1,7 @@
 {
   "name": "MusikApp",
-  "displayName": "MusikApp"
+  "displayName": "MusikApp",
+  "plugins": [
+    "expo-font"
+  ]
 }

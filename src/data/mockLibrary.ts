@@ -1,0 +1,367 @@
+// ⚠️ PLACEHOLDER DATA: delete this file once the app loads real music
+// from Navidrome. It only shows how the app looks with a library in it.
+// All artists, albums and songs here are made up.
+
+import { ImageSourcePropType } from 'react-native';
+import { Album, Artist, Song } from '../types/music';
+
+// One cover image used for every album and song.
+// Left empty on purpose. Set it to your image, for example:
+//   export const PLACEHOLDER_COVER = require('../../assets/placeholder.jpg');
+export const PLACEHOLDER_COVER: ImageSourcePropType | null = null;
+
+// Each track is written as [title, duration in seconds].
+type TrackData = [title: string, duration: number];
+
+type AlbumData = {
+  name: string;
+  genre: string;
+  releaseDate: string;
+  tracks: TrackData[];
+};
+
+// Turns the short data below into full Artist → Album → Song objects.
+// It fills in ids, track numbers, links back to the artist and album,
+// and totals (song count, album length), so the data stays readable.
+function makeArtist(index: number, name: string, albums: AlbumData[]): Artist {
+  const artistId = `ar-${index}`;
+
+  const builtAlbums: Album[] = albums.map((albumData, albumIndex) => {
+    const albumId = `${artistId}-al-${albumIndex + 1}`;
+
+    const songs: Song[] = albumData.tracks.map(([title, duration], i) => ({
+      id: `${albumId}-so-${i + 1}`,
+      title,
+      track: i + 1,
+      duration,
+      artist: name,
+      artistId,
+      album: albumData.name,
+      albumId,
+      coverArt: PLACEHOLDER_COVER,
+    }));
+
+    return {
+      id: albumId,
+      name: albumData.name,
+      artist: name,
+      artistId,
+      genre: albumData.genre,
+      releaseDate: albumData.releaseDate,
+      year: Number(albumData.releaseDate.slice(0, 4)), // '2021-10-08' → 2021
+      songCount: songs.length,
+      duration: songs.reduce((sum, song) => sum + song.duration, 0),
+      coverArt: PLACEHOLDER_COVER,
+      songs,
+    };
+  });
+
+  return {
+    id: artistId,
+    name,
+    albumCount: builtAlbums.length,
+    albums: builtAlbums,
+  };
+}
+
+// The placeholder library: 4 artists, 4–5 albums each, 8–10 songs per album.
+export const mockLibrary: Artist[] = [
+  makeArtist(1, 'Neon Harbor', [
+    {
+      name: 'Midnight Transit',
+      genre: 'Synthwave',
+      releaseDate: '2017-03-10',
+      tracks: [
+        ['Departure Lights', 212],
+        ['Chrome Avenue', 245],
+        ['Night Bus to Nowhere', 198],
+        ['Signal Lost', 231],
+        ['Velvet Tunnel', 264],
+        ['Overpass', 187],
+        ['Rearview Neon', 223],
+        ['Last Stop', 251],
+        ['Transit Dreams', 279],
+      ],
+    },
+    {
+      name: 'Glass Skylines',
+      genre: 'Synthwave',
+      releaseDate: '2019-06-21',
+      tracks: [
+        ['Skyline Fever', 204],
+        ['Reflections', 233],
+        ['Glass Hearts', 219],
+        ['Rooftop Radio', 241],
+        ['City of Mirrors', 257],
+        ['Elevator Love', 192],
+        ['High Rise', 226],
+        ['Window Light', 238],
+        ['Sunset Grid', 249],
+        ['Skyline Reprise', 176],
+      ],
+    },
+    {
+      name: 'Afterglow Protocol',
+      genre: 'Synthwave',
+      releaseDate: '2021-10-08',
+      tracks: [
+        ['Boot Sequence', 168],
+        ['Afterglow', 236],
+        ['Memory Leak', 221],
+        ['Soft Reset', 247],
+        ['Lightspeed', 213],
+        ['Analog Heart', 259],
+        ['Protocol 9', 230],
+        ['Shutdown', 284],
+      ],
+    },
+    {
+      name: 'Static Bloom',
+      genre: 'Synthpop',
+      releaseDate: '2024-02-16',
+      tracks: [
+        ['Static Bloom', 228],
+        ['Wildflower Frequency', 214],
+        ['Bloom Theory', 241],
+        ['Interference', 197],
+        ['Pastel Noise', 233],
+        ['Radio Garden', 252],
+        ['Feedback Loop', 219],
+        ['Petals in the Wire', 246],
+        ['Bloom Again', 271],
+      ],
+    },
+  ]),
+
+  makeArtist(2, 'The Velvet Pines', [
+    {
+      name: 'Woodsmoke & Wires',
+      genre: 'Indie Rock',
+      releaseDate: '2015-09-04',
+      tracks: [
+        ['Woodsmoke', 241],
+        ['Telephone Poles', 218],
+        ['Backroad Hymn', 263],
+        ['Copper Mornings', 205],
+        ['Barn Fire', 232],
+        ['Distant Thunder', 249],
+        ['Fence Line', 197],
+        ['Wires Hum Low', 288],
+      ],
+    },
+    {
+      name: 'Northbound Letters',
+      genre: 'Indie Rock',
+      releaseDate: '2017-11-17',
+      tracks: [
+        ['Dear North', 226],
+        ['Snow on the Mailbox', 239],
+        ['Postmark', 201],
+        ['Frozen Lake Waltz', 257],
+        ['Ink and Frost', 214],
+        ['Northern Lights Out', 246],
+        ['Return Address', 222],
+        ['Cabin Fever', 198],
+        ['Last Letter', 274],
+      ],
+    },
+    {
+      name: 'Paper Lanterns',
+      genre: 'Indie Folk',
+      releaseDate: '2020-04-24',
+      tracks: [
+        ['Paper Lanterns', 233],
+        ['Festival Night', 207],
+        ['Kite String', 219],
+        ['Lantern Parade', 245],
+        ['Candle Wax', 191],
+        ['Floating', 263],
+        ['River of Lights', 238],
+        ['Ash and Paper', 216],
+        ['Slow Burn', 252],
+        ['Morning After', 229],
+      ],
+    },
+    {
+      name: 'Hollow Season',
+      genre: 'Indie Folk',
+      releaseDate: '2022-08-12',
+      tracks: [
+        ['Hollow', 248],
+        ['Autumn Debt', 221],
+        ['Bare Branches', 236],
+        ['Harvest Moon Blues', 259],
+        ['Fallow Ground', 204],
+        ['Leaves Like Letters', 227],
+        ['The Long Cold', 266],
+        ['Spring Will Come', 243],
+      ],
+    },
+    {
+      name: 'Quiet Engines',
+      genre: 'Indie Rock',
+      releaseDate: '2025-01-31',
+      tracks: [
+        ['Quiet Engines', 237],
+        ['Idle Hands', 212],
+        ['Diesel Lullaby', 254],
+        ['Rust Belt Romance', 229],
+        ['Garage Light', 201],
+        ['Gearshift', 218],
+        ['Open Road Psalm', 271],
+        ['Spare Parts', 196],
+        ['Engine Off', 283],
+      ],
+    },
+  ]),
+
+  makeArtist(3, 'Luna Okafor', [
+    {
+      name: 'Satin Hours',
+      genre: 'R&B',
+      releaseDate: '2018-02-09',
+      tracks: [
+        ['Satin Hours', 224],
+        ['Slow Dance Alone', 241],
+        ['Late Checkout', 209],
+        ['Lipstick on the Glass', 233],
+        ['Midnight Call', 218],
+        ['Silk Road Love', 256],
+        ['Candlelight', 247],
+        ['Pillow Talk', 202],
+        ['Sunrise Goodbye', 268],
+      ],
+    },
+    {
+      name: 'Honey Static',
+      genre: 'R&B',
+      releaseDate: '2020-07-17',
+      tracks: [
+        ['Honey Static', 216],
+        ['Sweet Distortion', 229],
+        ['Radio Love', 238],
+        ['Sticky Summer', 205],
+        ['Golden Frequency', 244],
+        ['Buzz', 187],
+        ['Hive Mind', 221],
+        ['Nectar', 253],
+        ['Drip', 199],
+        ['Honey Moon', 276],
+      ],
+    },
+    {
+      name: 'Blue Room Sessions',
+      genre: 'Neo Soul',
+      releaseDate: '2022-11-04',
+      tracks: [
+        ['Blue Room', 262],
+        ['Indigo', 238],
+        ['Rainy Tuesday', 247],
+        ['Cobalt Kiss', 215],
+        ['Sapphire', 229],
+        ['Ocean in My Chest', 281],
+        ['Navy Nights', 233],
+        ['Blue Hour', 255],
+      ],
+    },
+    {
+      name: 'Golden Hour Theory',
+      genre: 'R&B',
+      releaseDate: '2024-09-27',
+      tracks: [
+        ['Golden Hour', 226],
+        ['Theory of Us', 241],
+        ['Sunlit', 213],
+        ['Amber Eyes', 237],
+        ['Warm Static', 219],
+        ['Gilded', 248],
+        ['Dusk Patrol', 205],
+        ['Halo Light', 259],
+        ['Golden Hour (Reprise)', 174],
+      ],
+    },
+  ]),
+
+  makeArtist(4, 'Kiln & Copper', [
+    {
+      name: 'First Light Foundry',
+      genre: 'Folktronica',
+      releaseDate: '2016-05-13',
+      tracks: [
+        ['First Light', 253],
+        ['Foundry', 231],
+        ['Molten', 246],
+        ['Anvil Song', 212],
+        ['Hammer & Hum', 228],
+        ['Forge Fire', 264],
+        ['Cooling Down', 219],
+        ['Iron Dawn', 277],
+      ],
+    },
+    {
+      name: 'Ember Maps',
+      genre: 'Folktronica',
+      releaseDate: '2018-10-19',
+      tracks: [
+        ['Ember Maps', 238],
+        ['Charcoal Coast', 221],
+        ['Spark Trail', 204],
+        ['Smoke Signals', 246],
+        ['Kindling', 197],
+        ['Campfire Atlas', 259],
+        ['Glow Roads', 226],
+        ['Cinder Valley', 233],
+        ['Firefly Index', 211],
+        ['Embers Out', 268],
+      ],
+    },
+    {
+      name: 'Salt and Circuit',
+      genre: 'Electronic',
+      releaseDate: '2021-03-26',
+      tracks: [
+        ['Salt and Circuit', 242],
+        ['Sea Static', 219],
+        ['Copper Tide', 236],
+        ['Brine Machine', 208],
+        ['Coastal Code', 251],
+        ['Lighthouse Loop', 227],
+        ['Wave Function', 244],
+        ['Rust & Salt', 213],
+        ['Harbor Signal', 279],
+      ],
+    },
+    {
+      name: 'Lowland Choir',
+      genre: 'Folk',
+      releaseDate: '2023-06-09',
+      tracks: [
+        ['Lowland Choir', 261],
+        ['Marsh Hymn', 234],
+        ['Reed Song', 219],
+        ['Floodplain', 247],
+        ['Heron', 206],
+        ['Mudlark', 223],
+        ['Delta Psalm', 256],
+        ['Evening Bells', 289],
+      ],
+    },
+    {
+      name: 'Tidewater',
+      genre: 'Folktronica',
+      releaseDate: '2025-05-02',
+      tracks: [
+        ['Tidewater', 241],
+        ['Low Tide', 218],
+        ['Driftwood', 232],
+        ['Undertow', 255],
+        ['Saltmarsh', 207],
+        ['Moon Pull', 226],
+        ['Estuary', 249],
+        ['Sandbar', 198],
+        ['Shoreline', 237],
+        ['High Tide Home', 272],
+      ],
+    },
+  ]),
+];
