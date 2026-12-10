@@ -5,7 +5,7 @@ type Props = {
   title: string;
 };
 
-// A temporary screen that shows its name on the dark background.
+// A temporary screen that shows its name over the aurora background.
 // Each tab uses it until the real screen is built.
 export function PlaceholderScreen({ title }: Props) {
   return (
@@ -18,7 +18,6 @@ export function PlaceholderScreen({ title }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
   },

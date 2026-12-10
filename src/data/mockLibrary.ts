@@ -1,14 +1,11 @@
-// ⚠️ PLACEHOLDER DATA: delete this file once the app loads real music
-// from Navidrome. It only shows how the app looks with a library in it.
-// All artists, albums and songs here are made up.
 
 import { ImageSourcePropType } from 'react-native';
 import { Album, Artist, Song } from '../types/music';
 
+
 // One cover image used for every album and song.
-// Left empty on purpose. Set it to your image, for example:
-//   export const PLACEHOLDER_COVER = require('../../assets/placeholder.jpg');
-export const PLACEHOLDER_COVER: ImageSourcePropType | null = null;
+// require() tells Metro to bundle the file. The path is relative to this file.
+const PLACEHOLDER_COVER: ImageSourcePropType = require('../images/tame.jpg');
 
 // Each track is written as [title, duration in seconds].
 type TrackData = [title: string, duration: number];
@@ -62,6 +59,48 @@ function makeArtist(index: number, name: string, albums: AlbumData[]): Artist {
     albumCount: builtAlbums.length,
     albums: builtAlbums,
   };
+}
+
+// Picks `count` songs by taking turns between the artists (1, 2, 3, 4, 1, 2…).
+// Each round jumps `step` songs ahead so picks come from different albums.
+// `start` lets two lists (Quick picks, Recently played) pick different songs.
+function pickAcrossArtists(count: number, step: number, start: number): Song[] {
+  // One flat list of songs per artist. flatMap turns albums → songs into one list.
+  const songsPerArtist = mockLibrary.map(artist =>
+    artist.albums.flatMap(album => album.songs),
+  );
+
+  const picks: Song[] = [];
+  for (let round = 0; picks.length < count; round++) {
+    for (const songs of songsPerArtist) {
+      picks.push(songs[(round * step + start) % songs.length]);
+    }
+  }
+  return picks.slice(0, count);
+}
+
+// Placeholder "recommendations" for the Quick picks section. The real version
+// will pick songs based on what the user listens to.
+export function getMockQuickPicks(count = 12): Song[] {
+  return pickAcrossArtists(count, 9, 2);
+}
+
+// Placeholder listening history, newest first. 30 songs, so the Home section
+// (max 15) and the "See all" page (everything) show different amounts.
+export function getMockRecentlyPlayed(count = 30): Song[] {
+  return pickAcrossArtists(count, 5, 0);
+}
+
+// Placeholder "just released": the newest albums first. The library has
+// 18 albums, so asking for 20 gives all 18. Later this will be the albums
+// most recently added to the server.
+export function getMockJustReleased(count = 20): Album[] {
+  return mockLibrary
+    .flatMap(artist => artist.albums) // every album, from every artist
+    // Newest first. ISO dates ('2025-05-02') sort correctly as plain text,
+    // so localeCompare is enough. b before a means descending order.
+    .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))
+    .slice(0, count);
 }
 
 // The placeholder library: 4 artists, 4–5 albums each, 8–10 songs per album.

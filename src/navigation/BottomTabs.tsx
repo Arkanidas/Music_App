@@ -1,14 +1,13 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { ComponentProps } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  HomeScreen,
-  PlaylistsScreen,
-  QueueScreen,
-  SettingsScreen,
-} from '../screens';
-import { colors } from '../theme/colors';
+  BottomTabBarProps,
+  createBottomTabNavigator,
+} from '@react-navigation/bottom-tabs';
+import { ComponentProps } from 'react';
+import { PlaylistsScreen, QueueScreen, SettingsScreen } from '../screens';
+import { BlurTargetScreen, BlurTargetsProvider } from '../theme/BlurTarget';
+import { GlassTabBar } from './GlassTabBar';
+import { HomeStack } from './HomeStack';
 
 // Lists every tab and the parameters its screen takes.
 // None take any yet, so each is `undefined`. TypeScript uses this
@@ -36,7 +35,7 @@ const TAB_ICONS: Record<
 
 // Returns the function React Navigation calls to draw one tab's icon.
 // `focused` is true for the selected tab. `color` is the active or
-// inactive tint set in screenOptions. It is defined outside the component
+// inactive colour chosen by GlassTabBar. It is defined outside the component
 // so it is not rebuilt on every render.
 function renderTabIcon(routeName: keyof TabParamList) {
   return ({
@@ -62,40 +61,42 @@ function renderTabIcon(routeName: keyof TabParamList) {
 // Builds the navigator. It returns a <Tab.Navigator> that holds <Tab.Screen> entries.
 const Tab = createBottomTabNavigator<TabParamList>();
 
-// Height of the bar's content (icon + label), not counting the phone's
-// bottom safe area (the home indicator on iPhone, gesture bar on Android).
-const TAB_BAR_HEIGHT = 56;
+// Draws our own glass tab bar instead of the default one.
+// Defined outside the component so it isn't rebuilt on every render.
+const renderTabBar = (props: BottomTabBarProps) => <GlassTabBar {...props} />;
+
+// Wraps every tab's screen in its own blur target (with the aurora behind
+// it), so the glass tab bar has something to blur on Android.
+const renderScreenLayout = ({
+  route,
+  children,
+}: {
+  route: { key: string };
+  children: React.ReactNode;
+}) => <BlurTargetScreen routeKey={route.key}>{children}</BlurTargetScreen>;
 
 export function BottomTabs() {
-  // How much space the system UI takes at the bottom of the screen.
-  const insets = useSafeAreaInsets();
-
   return (
-    <Tab.Navigator
-      // screenOptions applies to every tab. As a function it receives
-      // the current `route`, so we can choose the right icon for each tab.
-      screenOptions={({ route }) => ({
-        headerShown: false, // no title bar at the top for now
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.textSecondary,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-        tabBarStyle: {
-          backgroundColor: colors.tabBar,
-          borderTopColor: colors.border,
-          // Fixed height plus the safe area, so the bar is the same visible
-          // size on every phone and never sits under the home indicator.
-          height: TAB_BAR_HEIGHT + insets.bottom,
-          paddingTop: 6,
-          paddingBottom: insets.bottom + 4,
-        },
-        tabBarIcon: renderTabIcon(route.name),
-      })}
-    >
-      {/* The order here is the order the tabs appear, from left to right */}
-      <Tab.Screen name="Home" component={HomeScreen} />
-      <Tab.Screen name="Queue" component={QueueScreen} />
-      <Tab.Screen name="Playlists" component={PlaylistsScreen} />
-      <Tab.Screen name="Settings" component={SettingsScreen} />
-    </Tab.Navigator>
+    <BlurTargetsProvider>
+      <Tab.Navigator
+        tabBar={renderTabBar}
+        screenLayout={renderScreenLayout}
+        // screenOptions applies to every tab. As a function it receives
+        // the current `route`, so we can choose the right icon for each tab.
+        screenOptions={({ route }) => ({
+          headerShown: false, // no title bar at the top for now
+          // Screens are see-through so the aurora behind the app shows.
+          sceneStyle: { backgroundColor: 'transparent' },
+          tabBarIcon: renderTabIcon(route.name),
+        })}
+      >
+        {/* The order here is the order the tabs appear, from left to right */}
+        {/* Home is a stack, so it can open pages like RecentSongs inside the tab */}
+        <Tab.Screen name="Home" component={HomeStack} />
+        <Tab.Screen name="Queue" component={QueueScreen} />
+        <Tab.Screen name="Playlists" component={PlaylistsScreen} />
+        <Tab.Screen name="Settings" component={SettingsScreen} />
+      </Tab.Navigator>
+    </BlurTargetsProvider>
   );
 }
