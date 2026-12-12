@@ -13,6 +13,7 @@ import {
   getMockQuickPicks,
   getMockRecentlyPlayed,
 } from '../data/mockLibrary';
+import { PI_ONLINE, USER_NAME } from '../data/mockUser';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { colors } from '../theme/colors';
@@ -24,10 +25,6 @@ import { colors } from '../theme/colors';
 const quickPicks = getMockQuickPicks();
 const recentlyPlayed = getMockRecentlyPlayed().map(songToCard);
 const justReleased = getMockJustReleased().map(albumToCard);
-
-// Placeholders until there is a Settings screen and a real server check.
-const USER_NAME = 'Leon';
-const PI_ONLINE = true;
 
 // The props React Navigation gives this screen. `navigation` is typed with
 // HomeStackParamList, so navigate('RecentSongs') is checked by TypeScript.

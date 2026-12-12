@@ -8,12 +8,13 @@ import {
   useRef,
 } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AuroraBackground } from '../components/AuroraBackground';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors } from './colors';
 
 // On Android a BlurView can only blur what is inside a <BlurTargetView>,
 // and the BlurView itself must NOT be inside that target.
 //
-// So each tab's screen gets its own BlurTargetView (with the aurora inside),
+// So each tab's screen gets its own BlurTargetView (with the background inside),
 // and the glass tab bar, which sits outside the screens, blurs the target
 // of whichever tab is open. iOS doesn't need any of this; there the
 // target is simply ignored.
@@ -41,7 +42,17 @@ export function useBlurTarget(routeKey: string): BlurTargetRef | undefined {
   return useContext(BlurTargetsContext)?.get(routeKey);
 }
 
-// Wraps one tab's screen: the aurora at the back, the screen on top,
+// Lets anything inside a tab find that tab's own blur target, for example
+// a popup menu that wants to blur the screen behind it.
+const OwnBlurTargetContext = createContext<BlurTargetRef | undefined>(
+  undefined,
+);
+
+export function useScreenBlurTarget(): BlurTargetRef | undefined {
+  return useContext(OwnBlurTargetContext);
+}
+
+// Wraps one tab's screen: the background at the back, the screen on top,
 // both inside a BlurTargetView so the tab bar can blur them.
 export function BlurTargetScreen({
   routeKey,
@@ -58,8 +69,17 @@ export function BlurTargetScreen({
 
   return (
     <BlurTargetView ref={ref} style={styles.fill}>
-      <AuroraBackground />
-      {children}
+      {/* Static dark purple background: lighter purple at the top fading to
+          near-black. (The animated aurora in AuroraBackground.tsx is kept
+          for later; swap it in here to bring it back.) */}
+      <LinearGradient
+        colors={[colors.backgroundTop, colors.background]}
+        locations={[0, 0.6]}
+        style={StyleSheet.absoluteFill}
+      />
+      <OwnBlurTargetContext.Provider value={ref}>
+        {children}
+      </OwnBlurTargetContext.Provider>
     </BlurTargetView>
   );
 }

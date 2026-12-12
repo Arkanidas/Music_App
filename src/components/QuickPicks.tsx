@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   FlatList,
   StyleSheet,
@@ -5,8 +6,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useRecommendationsStore } from '../store/recommendationsStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
+import { MenuAnchor, SongMenu } from './SongMenu';
 import { SongRow } from './SongRow';
 
 type Props = {
@@ -25,7 +28,11 @@ const SIDE_PADDING = 16;
 // keeping at most MAX_PAGES pages.
 function toPages(songs: Song[]): Song[][] {
   const pages: Song[][] = [];
-  for (let i = 0; i < songs.length && pages.length < MAX_PAGES; i += SONGS_PER_PAGE) {
+  for (
+    let i = 0;
+    i < songs.length && pages.length < MAX_PAGES;
+    i += SONGS_PER_PAGE
+  ) {
     pages.push(songs.slice(i, i + SONGS_PER_PAGE));
   }
   return pages;
@@ -36,7 +43,15 @@ export function QuickPicks({ songs }: Props) {
   const { width } = useWindowDimensions();
   // Each page is a bit narrower than the screen, so the next page peeks in.
   const pageWidth = width - PEEK;
-  const pages = toPages(songs);
+
+  // Leave out songs the user chose "Don't recommend this" for.
+  const hiddenSongIds = useRecommendationsStore(state => state.hiddenSongIds);
+  const pages = toPages(songs.filter(song => !hiddenSongIds.includes(song.id)));
+
+  // The song whose ⋯ menu is open, and where its ⋯ button is (null = closed).
+  const [menu, setMenu] = useState<{ song: Song; anchor: MenuAnchor } | null>(
+    null,
+  );
 
   // Nothing to recommend yet (e.g. a new user): hide the whole section.
   if (pages.length === 0) {
@@ -64,10 +79,22 @@ export function QuickPicks({ songs }: Props) {
         renderItem={({ item: page }) => (
           <View style={[styles.page, { width: pageWidth }]}>
             {page.map(song => (
-              <SongRow key={song.id} song={song} />
+              <SongRow
+                key={song.id}
+                song={song}
+                onMorePress={(pressedSong, anchor) =>
+                  setMenu({ song: pressedSong, anchor })
+                }
+              />
             ))}
           </View>
         )}
+      />
+
+      <SongMenu
+        song={menu?.song ?? null}
+        anchor={menu?.anchor ?? null}
+        onClose={() => setMenu(null)}
       />
     </View>
   );

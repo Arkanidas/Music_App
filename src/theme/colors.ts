@@ -2,6 +2,7 @@
 // Dark purple-black base, with violet/magenta highlights and "glass" surfaces.
 export const colors = {
   background: '#0B0714', // near-black with a hint of purple, behind everything
+  backgroundTop: '#1E1036', // dark purple at the top of each screen, fading into `background`
   surface: '#150E24', // solid dark purple, for pages that cover the aurora
   border: 'rgba(255, 255, 255, 0.10)', // thin light edge around glass shapes
 

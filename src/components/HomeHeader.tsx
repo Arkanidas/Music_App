@@ -1,6 +1,6 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
+import { Avatar } from './Avatar';
 
 type Props = {
   name: string; // shown big under the greeting, and its first letter in the avatar
@@ -36,7 +36,9 @@ export function HomeHeader({ name, isServerOnline }: Props) {
             style={[
               styles.dot,
               {
-                backgroundColor: isServerOnline ? colors.online : colors.offline,
+                backgroundColor: isServerOnline
+                  ? colors.online
+                  : colors.offline,
               },
             ]}
           />
@@ -45,22 +47,11 @@ export function HomeHeader({ name, isServerOnline }: Props) {
           </Text>
         </View>
 
-        {/* Profile picture. Until there is a real photo, a purple gradient
-            circle with the first letter of the name. */}
-        <LinearGradient
-          colors={[colors.accent, colors.accentDeep]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.avatar}
-        >
-          <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
-        </LinearGradient>
+        <Avatar name={name} />
       </View>
     </View>
   );
 }
-
-const AVATAR_SIZE = 48;
 
 const styles = StyleSheet.create({
   container: {
@@ -108,17 +99,5 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 13,
     fontWeight: '600',
-  },
-  avatar: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarLetter: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '700',
   },
 });

@@ -38,3 +38,14 @@ export type Artist = {
   albumCount: number;
   albums: Album[];
 };
+
+export type Playlist = {
+  id: string;
+  name: string;
+  owner: string; // who made it, shown as "Playlist • Leon"
+  songCount: number;
+  changed: string; // ISO date of the last change, e.g. '2026-12-08' (used by "Recent")
+  playCount: number; // how often it was played (used by "Most used")
+  coverArt: ImageSourcePropType | null;
+  pinned: boolean; // pinned playlists stay at the top, like Liked Songs in Spotify
+};

@@ -12,7 +12,15 @@ import { colors } from '../theme/colors';
 // One soft glowing blob: a circle filled with a radial gradient that goes
 // from the colour in the middle to fully transparent at the edge.
 // That fade is what makes it look blurry, without needing a real blur.
-function Blob({ color, size, id }: { color: string; size: number; id: string }) {
+function Blob({
+  color,
+  size,
+  id,
+}: {
+  color: string;
+  size: number;
+  id: string;
+}) {
   return (
     <Svg width={size} height={size}>
       <Defs>

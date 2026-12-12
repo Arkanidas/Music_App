@@ -1,7 +1,6 @@
-
 import { ImageSourcePropType } from 'react-native';
-import { Album, Artist, Song } from '../types/music';
-
+import { Album, Artist, Playlist, Song } from '../types/music';
+import { USER_NAME } from './mockUser';
 
 // One cover image used for every album and song.
 // require() tells Metro to bundle the file. The path is relative to this file.
@@ -91,16 +90,23 @@ export function getMockRecentlyPlayed(count = 30): Song[] {
   return pickAcrossArtists(count, 5, 0);
 }
 
+// Placeholder queue: the first song is "now playing", the rest are up next.
+export function getMockQueue(count = 7): Song[] {
+  return pickAcrossArtists(count, 4, 6);
+}
+
 // Placeholder "just released": the newest albums first. The library has
 // 18 albums, so asking for 20 gives all 18. Later this will be the albums
 // most recently added to the server.
 export function getMockJustReleased(count = 20): Album[] {
-  return mockLibrary
-    .flatMap(artist => artist.albums) // every album, from every artist
-    // Newest first. ISO dates ('2025-05-02') sort correctly as plain text,
-    // so localeCompare is enough. b before a means descending order.
-    .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))
-    .slice(0, count);
+  return (
+    mockLibrary
+      .flatMap(artist => artist.albums) // every album, from every artist
+      // Newest first. ISO dates ('2025-05-02') sort correctly as plain text,
+      // so localeCompare is enough. b before a means descending order.
+      .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))
+      .slice(0, count)
+  );
 }
 
 // The placeholder library: 4 artists, 4–5 albums each, 8–10 songs per album.
@@ -404,3 +410,56 @@ export const mockLibrary: Artist[] = [
     },
   ]),
 ];
+
+// Placeholder playlists for the Library tab:
+// [name, number of songs, date it was last changed, how often it was played].
+// The date and play count are only there so the sort menu has something
+// to sort by. Later these come from Navidrome's getPlaylists call.
+type PlaylistData = [
+  name: string,
+  songCount: number,
+  changed: string,
+  playCount: number,
+];
+
+const PLAYLISTS: PlaylistData[] = [
+  ['Late Night Drive', 48, '2026-12-08', 214],
+  ['Focus Flow', 112, '2026-11-30', 388],
+  ['Rainy Days', 37, '2026-10-14', 52],
+  ['Gym Hype', 64, '2026-12-05', 167],
+  ['Synthwave Essentials', 85, '2026-09-21', 301],
+  ['Sunday Morning', 29, '2026-11-16', 45],
+  ['Indie Discoveries', 73, '2026-12-01', 98],
+  ['R&B Slow Jams', 51, '2026-08-02', 133],
+  ['Road Trip', 96, '2026-07-19', 76],
+  ['Coding Beats', 140, '2026-12-09', 412],
+  ['Throwbacks', 58, '2026-05-11', 189],
+  ['Summer 2025', 42, '2025-08-30', 64],
+  ['Chill Vibes', 67, '2026-11-02', 255],
+  ['Golden Hour', 33, '2026-06-24', 21],
+];
+
+export function getMockPlaylists(): Playlist[] {
+  // "Liked Songs" is special: it's always pinned at the top.
+  const liked: Playlist = {
+    id: 'pl-liked',
+    name: 'Liked Songs',
+    owner: USER_NAME,
+    songCount: 1203,
+    changed: '2026-12-10',
+    playCount: 980,
+    coverArt: PLACEHOLDER_COVER,
+    pinned: true,
+  };
+  const others = PLAYLISTS.map(([name, songCount, changed, playCount], i) => ({
+    id: `pl-${i + 1}`,
+    name,
+    owner: USER_NAME,
+    songCount,
+    changed,
+    playCount,
+    coverArt: PLACEHOLDER_COVER,
+    pinned: false,
+  }));
+  return [liked, ...others];
+}
