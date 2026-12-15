@@ -8,6 +8,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../components/Avatar';
 import { PlaylistRow, PlaylistTile } from '../components/PlaylistItems';
@@ -15,6 +17,7 @@ import { SortMenu, SortOption } from '../components/SortMenu';
 import { getMockPlaylists } from '../data/mockLibrary';
 import { USER_NAME } from '../data/mockUser';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
+import type { PlaylistsStackParamList } from '../navigation/PlaylistsStack';
 import { colors } from '../theme/colors';
 import { Playlist } from '../types/music';
 
@@ -62,6 +65,12 @@ const GRID_GAP = 12;
 // heading + avatar, a toolbar (filter, list/grid switch), then the playlists.
 export function PlaylistsScreen() {
   const insets = useSafeAreaInsets();
+  // Typed navigation: TypeScript checks that 'Playlist' gets a playlistId.
+  const navigation =
+    useNavigation<NativeStackNavigationProp<PlaylistsStackParamList>>();
+  // Open a playlist's page. Only the id is passed; the page loads the rest.
+  const openPlaylist = (playlist: Playlist) =>
+    navigation.navigate('Playlist', { playlistId: playlist.id });
   const tabBarSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
 
@@ -154,9 +163,13 @@ export function PlaylistsScreen() {
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) =>
           isGrid ? (
-            <PlaylistTile playlist={item} width={tileWidth} />
+            <PlaylistTile
+              playlist={item}
+              width={tileWidth}
+              onPress={openPlaylist}
+            />
           ) : (
-            <PlaylistRow playlist={item} />
+            <PlaylistRow playlist={item} onPress={openPlaylist} />
           )
         }
       />

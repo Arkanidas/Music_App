@@ -6,7 +6,7 @@ import { CoverImage } from './CoverImage';
 
 type Props = {
   playlist: Playlist;
-  onPress?: (playlist: Playlist) => void; // later: open the playlist
+  onPress?: (playlist: Playlist) => void; // opens the playlist's page
 };
 
 // "1203" → "1,203 songs", "1" → "1 song"

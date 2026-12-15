@@ -445,7 +445,7 @@ export function getMockPlaylists(): Playlist[] {
     id: 'pl-liked',
     name: 'Liked Songs',
     owner: USER_NAME,
-    songCount: 1203,
+    songCount: cappedCount(1203),
     changed: '2026-12-10',
     playCount: 980,
     coverArt: PLACEHOLDER_COVER,
@@ -455,11 +455,47 @@ export function getMockPlaylists(): Playlist[] {
     id: `pl-${i + 1}`,
     name,
     owner: USER_NAME,
-    songCount,
+    songCount: cappedCount(songCount),
     changed,
     playCount,
     coverArt: PLACEHOLDER_COVER,
     pinned: false,
   }));
   return [liked, ...others];
+}
+
+// Every song in the library, in one list.
+function allMockSongs(): Song[] {
+  return mockLibrary.flatMap(artist =>
+    artist.albums.flatMap(album => album.songs),
+  );
+}
+
+// Placeholder playlists can't hold more songs than the library has.
+function cappedCount(count: number) {
+  return Math.min(count, allMockSongs().length);
+}
+
+// The songs in one placeholder playlist. Each playlist id gives its own
+// fixed selection: the id decides where to start and how far to jump, so
+// "Gym Hype" always has the same songs, but different ones from "Focus Flow".
+// Later the real list comes from Navidrome (getPlaylist), not from here.
+export function getMockPlaylistSongs(playlistId: string): Song[] {
+  const playlist = getMockPlaylists().find(p => p.id === playlistId);
+  if (!playlist) {
+    return [];
+  }
+  const all = allMockSongs();
+  // Turn the id into a number: 'pl-7' → a stable seed.
+  const seed = [...playlistId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+  // A jump that shares no factor with the list length visits every song
+  // once before repeating, so there are never duplicates.
+  const steps = [7, 11, 13, 17, 19, 23];
+  const candidate = steps[seed % steps.length];
+  const step = all.length % candidate === 0 ? 1 : candidate;
+  const songs: Song[] = [];
+  for (let i = 0; i < playlist.songCount; i++) {
+    songs.push(all[(seed + i * step) % all.length]);
+  }
+  return songs;
 }

@@ -4,10 +4,11 @@ import {
   createBottomTabNavigator,
 } from '@react-navigation/bottom-tabs';
 import { ComponentProps } from 'react';
-import { PlaylistsScreen, QueueScreen, SettingsScreen } from '../screens';
+import { QueueScreen, SettingsScreen } from '../screens';
 import { BlurTargetScreen, BlurTargetsProvider } from '../theme/BlurTarget';
 import { GlassTabBar } from './GlassTabBar';
 import { HomeStack } from './HomeStack';
+import { PlaylistsStack } from './PlaylistsStack';
 
 // Lists every tab and the parameters its screen takes.
 // None take any yet, so each is `undefined`. TypeScript uses this
@@ -94,7 +95,7 @@ export function BottomTabs() {
         {/* Home is a stack, so it can open pages like RecentSongs inside the tab */}
         <Tab.Screen name="Home" component={HomeStack} />
         <Tab.Screen name="Queue" component={QueueScreen} />
-        <Tab.Screen name="Playlists" component={PlaylistsScreen} />
+        <Tab.Screen name="Playlists" component={PlaylistsStack} />
         <Tab.Screen name="Settings" component={SettingsScreen} />
       </Tab.Navigator>
     </BlurTargetsProvider>

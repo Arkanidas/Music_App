@@ -1,4 +1,5 @@
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
@@ -53,6 +54,9 @@ function Glow({ width }: { width: number }) {
 // The floating glass pill that replaces the default tab bar.
 // React Navigation calls it with the current `state` (which tab is open),
 // `descriptors` (each tab's options) and `navigation` (to switch tabs).
+// Pages that cover the whole screen, so the tab bar is hidden on them.
+const PAGES_WITHOUT_TAB_BAR = ['EditCover'];
+
 export function GlassTabBar({
   state,
   descriptors,
@@ -113,6 +117,14 @@ export function GlassTabBar({
 
   const onLayout = (event: LayoutChangeEvent) =>
     setBarWidth(event.nativeEvent.layout.width);
+
+  // Full-screen pages (like Edit cover) hide the tab bar. This asks the open
+  // tab which of its own pages is showing. It comes after all the hooks
+  // above, because React needs every hook to run on every render.
+  const openPage = getFocusedRouteNameFromRoute(state.routes[state.index]);
+  if (openPage && PAGES_WITHOUT_TAB_BAR.includes(openPage)) {
+    return null;
+  }
 
   return (
     <View
