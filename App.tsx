@@ -3,9 +3,12 @@
  */
 
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { useEffect } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BottomTabs } from './src/navigation/BottomTabs';
+import { useServerPing } from './src/hooks/useServerPing';
+import { useCoverStore } from './src/store/coverStore';
 import { colors } from './src/theme/colors';
 
 // Start from React Navigation's built-in dark theme and swap in our colours.
@@ -24,6 +27,14 @@ const navTheme = {
 };
 
 function App() {
+  // Once, on start-up: fetch the user's custom playlist covers, so covers
+  // saved on another phone show up here too.
+  useEffect(() => {
+    useCoverStore.getState().loadCovers();
+  }, []);
+  // Measures the ping to the Pi now, every 30 s and on returning to the app.
+  useServerPing();
+
   return (
     // Measures the notch and home-indicator areas so child components can avoid them.
     <SafeAreaProvider>

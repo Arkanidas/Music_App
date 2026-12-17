@@ -88,15 +88,22 @@ export function EditCoverScreen({ route, navigation }: Props) {
           onPress={navigation.goBack}
           hitSlop={8}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.textButton,
+            pressed && styles.pressed,
+          ]}
         >
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
         <Text style={styles.title}>Edit cover</Text>
         <Pressable
           onPress={save}
+          hitSlop={8}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.save, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.textButton,
+            pressed && styles.pressed,
+          ]}
         >
           <Text style={styles.saveText}>Save</Text>
         </Pressable>
@@ -253,39 +260,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
   },
-  cancel: {
+  // Cancel and Save are plain text. The invisible padding keeps them as
+  // easy to tap as the old rounded buttons.
+  textButton: {
     height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 22,
+    paddingHorizontal: 8,
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
   },
   cancelText: {
     color: colors.textPrimary,
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   title: {
     color: colors.textPrimary,
     fontSize: 18,
     fontWeight: '800',
   },
-  save: {
-    height: 44,
-    paddingHorizontal: 22,
-    borderRadius: 22,
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    elevation: 6,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-  },
   saveText: {
-    color: colors.background,
+    color: colors.textPrimary,
     fontSize: 16,
     fontWeight: '800',
   },

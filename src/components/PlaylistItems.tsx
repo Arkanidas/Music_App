@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
 import { Playlist } from '../types/music';
-import { CoverImage } from './CoverImage';
+import { PlaylistCover } from './PlaylistCover';
 
 type Props = {
   playlist: Playlist;
@@ -33,7 +33,7 @@ export function PlaylistRow({ playlist, onPress }: Props) {
       onPress={() => onPress?.(playlist)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <CoverImage source={playlist.coverArt} size={64} radius={12} />
+      <PlaylistCover playlist={playlist} size={64} radius={12} />
       <View style={styles.rowText}>
         <Text style={styles.rowTitle} numberOfLines={1}>
           {playlist.name}
@@ -61,7 +61,7 @@ export function PlaylistTile({
       onPress={() => onPress?.(playlist)}
       style={({ pressed }) => [{ width }, pressed && styles.pressed]}
     >
-      <CoverImage source={playlist.coverArt} size={width} radius={14} />
+      <PlaylistCover playlist={playlist} size={width} radius={14} />
       <Text style={styles.tileTitle} numberOfLines={1}>
         {playlist.name}
       </Text>

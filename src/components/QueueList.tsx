@@ -23,7 +23,7 @@ import { Song } from '../types/music';
 import { QueueRow, ROW_HEIGHT } from './QueueRow';
 
 // How long the handle must be held before the row can be dragged.
-const HOLD_MS = 1000;
+const HOLD_MS = 500;
 // Moving the finger more than this during the hold cancels it.
 const HOLD_SLOP = 10;
 // When the dragged row gets this close to the top or bottom of the list,
@@ -42,7 +42,7 @@ type Props = {
 const ActiveIndexContext = createContext<number | null>(null);
 
 // The queue list with hold-to-drag reordering, like Spotify:
-// hold the six dots for 1 second → the row lifts and highlights →
+// hold the six dots for half a second → the row lifts and highlights →
 // drag it up or down → the other rows slide out of the way → let go.
 export function QueueList({
   songs,

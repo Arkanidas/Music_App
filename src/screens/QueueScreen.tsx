@@ -39,13 +39,9 @@ export function QueueScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 20 }]}>
-      {/* Turntable, centred. Tap it to play/pause. */}
+      {/* Turntable, centred. It's only a picture: play/pause is the button below. */}
       <View style={styles.turntable}>
-        <Turntable
-          size={recordSize}
-          isPlaying={isPlaying}
-          onPress={togglePlay}
-        />
+        <Turntable size={recordSize} isPlaying={isPlaying} />
       </View>
 
       {/* What's playing, with a play/pause button on the right. */}
@@ -99,7 +95,7 @@ export function QueueScreen() {
           )}
         </View>
 
-        {/* Hold the dots on a row for 1 second, then drag to reorder. */}
+        {/* Hold the dots on a row for half a second, then drag to reorder. */}
         <QueueList
           songs={queue}
           onMove={moveInQueue}

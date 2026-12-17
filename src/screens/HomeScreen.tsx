@@ -13,7 +13,8 @@ import {
   getMockQuickPicks,
   getMockRecentlyPlayed,
 } from '../data/mockLibrary';
-import { PI_ONLINE, USER_NAME } from '../data/mockUser';
+import { USER_NAME } from '../data/mockUser';
+import { useServerStore } from '../store/serverStore';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { colors } from '../theme/colors';
@@ -40,6 +41,9 @@ export function HomeScreen({ navigation }: Props) {
   // Space to leave at the bottom, so the last section isn't hidden
   // behind the floating tab bar.
   const tabBarSpace = useTabBarSpace();
+  // Online unless the last ping got no reply. Before the first ping
+  // (pingMs undefined) it shows online, so it doesn't flash "offline".
+  const isServerOnline = useServerStore(state => state.pingMs !== null);
 
   return (
     <View style={styles.screen}>
@@ -55,7 +59,7 @@ export function HomeScreen({ navigation }: Props) {
           so its pages can slide all the way to the screen edges. */}
         <View style={styles.searchArea}>
           <View style={styles.header}>
-            <HomeHeader name={USER_NAME} isServerOnline={PI_ONLINE} />
+            <HomeHeader name={USER_NAME} isServerOnline={isServerOnline} />
           </View>
 
           {/* The glass search box: an icon and a text field side by side */}

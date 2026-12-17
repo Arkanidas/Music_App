@@ -21,7 +21,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistWithSongs } from '../api/library';
 import { Avatar } from '../components/Avatar';
-import { CoverImage } from '../components/CoverImage';
+import { PlaylistCover } from '../components/PlaylistCover';
 import {
   PLAYLIST_ROW_HEIGHT,
   PlaylistSongRow,
@@ -203,7 +203,7 @@ function PlaylistView({
       <View style={{ height: coverTop }} />
       <Animated.View style={[styles.coverWrap, coverStyle]}>
         <View style={styles.coverShadow}>
-          <CoverImage source={playlist.coverArt} size={coverSize} radius={28} />
+          <PlaylistCover playlist={playlist} size={coverSize} radius={28} />
           {/* A small pen in the corner: opens the cover editor. */}
           <Pressable
             onPress={onEditCover}
@@ -356,7 +356,7 @@ function PlaylistView({
           ]}
           pointerEvents="none"
         >
-          <CoverImage source={playlist.coverArt} size={40} radius={10} />
+          <PlaylistCover playlist={playlist} size={40} radius={10} />
           <View style={styles.barTitleText}>
             <Text style={styles.barName} numberOfLines={1}>
               {playlist.name}

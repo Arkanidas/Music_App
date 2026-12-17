@@ -1,7 +1,4 @@
-import { PlaceholderScreen } from './PlaceholderScreen';
-
-// Tabs that aren't built yet show a placeholder.
-// (The Home tab uses HomeStack from src/navigation instead.)
+// The tab screens. (Home and Playlists use stacks from src/navigation.)
 export { PlaylistsScreen } from './PlaylistsScreen';
 export { QueueScreen } from './QueueScreen';
-export const SettingsScreen = () => <PlaceholderScreen title="Settings" />;
+export { SettingsScreen } from './SettingsScreen';

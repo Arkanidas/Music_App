@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, {
   Circle,
   Defs,
@@ -208,10 +208,11 @@ const Tonearm = memo(function TonearmDrawing({ size }: { size: number }) {
 type Props = {
   size: number; // diameter of the record in pixels
   isPlaying: boolean;
-  onPress?: () => void; // tapping the record (play/pause)
 };
 
-export function Turntable({ size, isPlaying, onPress }: Props) {
+// Only a picture: it can't be tapped. Play/pause is the round button next
+// to the song title on the Queue page.
+export function Turntable({ size, isPlaying }: Props) {
   // How far the record has turned, counted in whole turns (0.5 = half a turn).
   // It only ever grows, so the record never jumps back.
   const turns = useRef(new Animated.Value(0)).current;
@@ -291,20 +292,14 @@ export function Turntable({ size, isPlaying, onPress }: Props) {
 
   return (
     <View style={{ width: size, height: size }}>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-      >
-        {/* Only this View turns. The drawing inside stays the same, so the
+      {/* Only this View turns. The drawing inside stays the same, so the
             phone just rotates the finished picture, which is very cheap. */}
-        <Animated.View
-          style={{ transform: [{ rotate }] }}
-          renderToHardwareTextureAndroid
-        >
-          <Record size={size} />
-        </Animated.View>
-      </Pressable>
+      <Animated.View
+        style={{ transform: [{ rotate }] }}
+        renderToHardwareTextureAndroid
+      >
+        <Record size={size} />
+      </Animated.View>
 
       {/* The tonearm turns around its pivot point. transformOrigin moves the
           centre of rotation from the middle of the View to the pivot. */}

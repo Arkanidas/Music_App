@@ -7,6 +7,7 @@ import { CoverImage } from './CoverImage';
 
 type Props = {
   size: number;
+  radius?: number; // corner rounding; 20% of the size if left out
   background: string | null; // hex colour, e.g. "#7A25D0"
   icon: CoverIcon | null;
   // Shown while nothing has been picked yet: the playlist's current cover.
@@ -15,9 +16,13 @@ type Props = {
 
 // A playlist cover built from a background colour and an icon.
 // Until the user picks either, it shows the current cover instead.
-export function CoverPreview({ size, background, icon, fallback }: Props) {
-  const radius = size * 0.2;
-
+export function CoverPreview({
+  size,
+  radius = size * 0.2,
+  background,
+  icon,
+  fallback,
+}: Props) {
   if (!background && !icon) {
     return <CoverImage source={fallback} size={size} radius={radius} />;
   }
@@ -43,7 +48,10 @@ export function CoverPreview({ size, background, icon, fallback }: Props) {
       {icon && (
         <Image
           source={icon.source}
-          style={{ width: size * 0.5, height: size * 0.5 }}
+          // OpenMoji pictures have empty space around them, so the image is
+          // drawn at 65% of the cover: big enough to see clearly, small enough
+          // that the 72px images don't look blurry.
+          style={{ width: size * 0.65, height: size * 0.65 }}
           resizeMode="contain"
         />
       )}
