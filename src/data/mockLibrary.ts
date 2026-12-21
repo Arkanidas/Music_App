@@ -35,6 +35,7 @@ function makeArtist(index: number, name: string, albums: AlbumData[]): Artist {
       album: albumData.name,
       albumId,
       coverArt: PLACEHOLDER_COVER,
+      genre: albumData.genre,
     }));
 
     return {
@@ -465,7 +466,7 @@ export function getMockPlaylists(): Playlist[] {
 }
 
 // Every song in the library, in one list.
-function allMockSongs(): Song[] {
+export function allMockSongs(): Song[] {
   return mockLibrary.flatMap(artist =>
     artist.albums.flatMap(album => album.songs),
   );

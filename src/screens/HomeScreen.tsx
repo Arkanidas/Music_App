@@ -1,7 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CardSection } from '../components/CardSection';
@@ -32,9 +31,6 @@ const justReleased = getMockJustReleased().map(albumToCard);
 type Props = NativeStackScreenProps<HomeStackParamList, 'HomeMain'>;
 
 export function HomeScreen({ navigation }: Props) {
-  // What the user has typed. Later this will filter songs, albums and artists.
-  const [query, setQuery] = useState('');
-
   // The app draws behind the status bar, so push the content down
   // by the status bar's height so the clock doesn't cover the heading.
   const insets = useSafeAreaInsets();
@@ -53,7 +49,6 @@ export function HomeScreen({ navigation }: Props) {
           paddingTop: insets.top + 16,
           paddingBottom: tabBarSpace,
         }}
-        keyboardShouldPersistTaps="handled" // taps on rows work while the keyboard is open
       >
         {/* The header and search area have side padding. Quick picks doesn't,
           so its pages can slide all the way to the screen edges. */}
@@ -62,25 +57,24 @@ export function HomeScreen({ navigation }: Props) {
             <HomeHeader name={USER_NAME} isServerOnline={isServerOnline} />
           </View>
 
-          {/* The glass search box: an icon and a text field side by side */}
-          <View style={styles.searchBox}>
+          {/* Looks like a search field, but is a button: tapping it opens
+              the search page on top of Home, where the typing happens. */}
+          <Pressable
+            onPress={() => navigation.navigate('Search')}
+            accessibilityRole="search"
+            accessibilityLabel="Search"
+            style={({ pressed }) => [
+              styles.searchBox,
+              pressed && styles.searchPressed,
+            ]}
+          >
             <MaterialCommunityIcons
               name="magnify"
               size={24}
               color={colors.searchPlaceholder}
             />
-            <TextInput
-              style={styles.input}
-              value={query} // the field always shows what is in state…
-              onChangeText={setQuery} // …and each keystroke updates the state
-              placeholder="Search songs"
-              placeholderTextColor={colors.searchPlaceholder}
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search" // shows "Search" on the keyboard's enter key
-              clearButtonMode="while-editing" // iOS only: shows an ⓧ to clear the text
-            />
-          </View>
+            <Text style={styles.placeholder}>What do you want to hear?</Text>
+          </Pressable>
         </View>
 
         <View style={styles.section}>
@@ -149,12 +143,14 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: 12,
   },
-  input: {
+  searchPressed: {
+    opacity: 0.7,
+  },
+  placeholder: {
     flex: 1, // take all the space left after the icon
     marginLeft: 8,
-    color: colors.searchText,
+    color: colors.searchPlaceholder,
     fontSize: 16,
     fontWeight: '600',
-    paddingVertical: 0, // Android adds padding by default; remove it to keep the text centred
   },
 });

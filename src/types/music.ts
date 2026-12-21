@@ -16,6 +16,7 @@ export type Song = {
   // Something an <Image> can show: require('./file.jpg') for a local file,
   // or { uri: 'https://...' } for a URL. null = no image yet.
   coverArt: ImageSourcePropType | null;
+  genre?: string; // e.g. 'Synthwave' (Subsonic sends it with each song)
 };
 
 export type Album = {

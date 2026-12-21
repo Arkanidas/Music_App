@@ -23,7 +23,7 @@ import { Song } from '../types/music';
 import { QueueRow, ROW_HEIGHT } from './QueueRow';
 
 // How long the handle must be held before the row can be dragged.
-const HOLD_MS = 500;
+const HOLD_MS = 400;
 // Moving the finger more than this during the hold cancels it.
 const HOLD_SLOP = 10;
 // When the dragged row gets this close to the top or bottom of the list,
@@ -104,7 +104,27 @@ export function QueueList({
   const update = () => {
     const count = songsRef.current.length;
     // Finger movement plus however far the list scrolled during the drag.
-    const total = drag.lastDy + (scroll.offset - drag.scrollAtStart);
+    const moved = drag.lastDy + (scroll.offset - drag.scrollAtStart);
+
+    // Keep the row inside the visible part of the list, so it can't be
+    // pulled above the list's top edge or down behind the tab bar. Measured
+    // as the row's top edge inside the list's content:
+    //   highest: the top of what's visible (and never above the first row)
+    //   lowest:  one row above the bottom of what's visible (never below
+    //            the last row)
+    // If the finger goes further, the row waits at the edge while the list
+    // auto-scrolls underneath it.
+    const startTop = drag.from * ROW_HEIGHT;
+    const highest = Math.max(0, scroll.offset);
+    const lowest = Math.max(
+      highest,
+      Math.min(
+        (count - 1) * ROW_HEIGHT,
+        scroll.offset + scroll.viewHeight - bottomInset - ROW_HEIGHT,
+      ),
+    );
+    const rowTop = Math.max(highest, Math.min(lowest, startTop + moved));
+    const total = rowTop - startTop;
     dragY.setValue(total);
 
     const hover = Math.max(

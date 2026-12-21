@@ -36,3 +36,13 @@ export function shiftHex(hex: string, amount: number) {
     )
     .join('')}`.toUpperCase();
 }
+
+// Adds see-through-ness to a colour: withAlpha("#7A25D0", 0.5) →
+// "#7A25D080". The last two hex digits are the opacity (00 = invisible,
+// FF = solid), which React Native understands.
+export function withAlpha(hex: string, opacity: number) {
+  const alpha = Math.round(Math.max(0, Math.min(1, opacity)) * 255);
+  return `${hex.slice(0, 7)}${alpha
+    .toString(16)
+    .padStart(2, '0')}`.toUpperCase();
+}

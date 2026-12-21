@@ -84,6 +84,19 @@ export function BlurTargetScreen({
   );
 }
 
+// For a full-screen page outside the tabs (the player): makes the page
+// blurrable by its own popups, like the song menu, without a background.
+export function OwnBlurTarget({ children }: { children: ReactNode }) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  return (
+    <BlurTargetView ref={ref} style={styles.fill}>
+      <OwnBlurTargetContext.Provider value={ref}>
+        {children}
+      </OwnBlurTargetContext.Provider>
+    </BlurTargetView>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: {
     flex: 1,

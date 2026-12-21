@@ -1,6 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { LinearGradient } from 'expo-linear-gradient';
 import { ReactNode, useState } from 'react';
 import {
   FlatList,
@@ -16,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CategoryTabs } from '../components/CategoryTabs';
 import { ColorPicker } from '../components/ColorPicker';
 import { CoverPreview } from '../components/CoverPreview';
+import { SpotlightBackground } from '../components/SpotlightBackground';
 import { PillSwitch } from '../components/PillSwitch';
 import {
   CoverIcon,
@@ -36,6 +36,9 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'background', label: 'Background' },
   { value: 'icon', label: 'Icon' },
 ];
+
+// The page's light before a background colour is picked: the app's purple.
+const DEFAULT_LIGHT = '#5E1DB0';
 
 const COLUMNS = 4;
 const GAP = 12; // space between tiles
@@ -75,12 +78,9 @@ export function EditCoverScreen({ route, navigation }: Props) {
 
   return (
     <View style={styles.screen}>
-      {/* Bright purple at the top, fading into the app's dark background. */}
-      <LinearGradient
-        colors={['#5E1DB0', '#2A1052', colors.background]}
-        locations={[0, 0.4, 0.75]}
-        style={StyleSheet.absoluteFill}
-      />
+      {/* A light from above in the picked colour (purple until one is
+          picked), so the whole page takes on the cover's colour. */}
+      <SpotlightBackground color={background ?? DEFAULT_LIGHT} />
 
       {/* ── Top bar ── */}
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
@@ -112,7 +112,14 @@ export function EditCoverScreen({ route, navigation }: Props) {
       {/* ── Preview ── */}
       <View style={styles.previewWrap}>
         <View
-          style={[styles.previewShadow, { borderRadius: previewSize * 0.2 }]}
+          style={[
+            styles.previewShadow,
+            {
+              borderRadius: previewSize * 0.2,
+              // The glow around the cover is the cover's own colour.
+              shadowColor: background ?? colors.accent,
+            },
+          ]}
         >
           <CoverPreview
             size={previewSize}
@@ -288,7 +295,6 @@ const styles = StyleSheet.create({
   },
   previewShadow: {
     elevation: 20,
-    shadowColor: colors.accent,
     shadowOpacity: 0.6,
     shadowRadius: 30,
     shadowOffset: { width: 0, height: 12 },

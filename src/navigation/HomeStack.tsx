@@ -2,6 +2,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { HomeScreen } from '../screens/HomeScreen';
 import { JustReleasedScreen } from '../screens/JustReleasedScreen';
 import { RecentSongsScreen } from '../screens/RecentSongsScreen';
+import { SearchScreen } from '../screens/SearchScreen';
 import { colors } from '../theme/colors';
 
 // The pages inside the Home tab, and the parameters each one takes.
@@ -9,6 +10,7 @@ export type HomeStackParamList = {
   HomeMain: undefined;
   RecentSongs: undefined;
   JustReleased: undefined;
+  Search: undefined;
 };
 
 // A "stack" works like a pile of cards: navigate() puts a new page on top,
@@ -45,6 +47,12 @@ export function HomeStack() {
         name="JustReleased"
         component={JustReleasedScreen}
         options={{ title: 'Just released' }}
+      />
+      {/* The search page fades in over Home, like in Spotify. */}
+      <Stack.Screen
+        name="Search"
+        component={SearchScreen}
+        options={{ headerShown: false, animation: 'fade' }}
       />
     </Stack.Navigator>
   );

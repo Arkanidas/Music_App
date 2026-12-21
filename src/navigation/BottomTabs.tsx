@@ -3,20 +3,23 @@ import {
   BottomTabBarProps,
   createBottomTabNavigator,
 } from '@react-navigation/bottom-tabs';
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import { ComponentProps } from 'react';
 import { QueueScreen, SettingsScreen } from '../screens';
 import { BlurTargetScreen, BlurTargetsProvider } from '../theme/BlurTarget';
 import { GlassTabBar } from './GlassTabBar';
 import { HomeStack } from './HomeStack';
 import { PlaylistsStack } from './PlaylistsStack';
+import type { PlaylistsStackParamList } from './PlaylistsStack';
 
-// Lists every tab and the parameters its screen takes.
-// None take any yet, so each is `undefined`. TypeScript uses this
+// Lists every tab and the parameters its screen takes. TypeScript uses this
 // to check navigation calls like navigation.navigate('Queue').
+// Playlists can also be told which of its own pages to open, e.g.
+// navigate('Playlists', { screen: 'Playlist', params: { playlistId } }).
 export type TabParamList = {
   Home: undefined;
   Queue: undefined;
-  Playlists: undefined;
+  Playlists: NavigatorScreenParams<PlaylistsStackParamList> | undefined;
   Settings: undefined;
 };
 

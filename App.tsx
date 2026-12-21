@@ -6,7 +6,9 @@ import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { useEffect } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { BottomTabs } from './src/navigation/BottomTabs';
+import { watchOutsideTaps } from './src/components/NowPlayingPill';
+import { RootStack } from './src/navigation/RootStack';
+import { usePlaybackClock } from './src/hooks/usePlaybackClock';
 import { useServerPing } from './src/hooks/useServerPing';
 import { useCoverStore } from './src/store/coverStore';
 import { colors } from './src/theme/colors';
@@ -34,16 +36,24 @@ function App() {
   }, []);
   // Measures the ping to the Pi now, every 30 s and on returning to the app.
   useServerPing();
+  // Moves the playing song forward (placeholder until real playback).
+  usePlaybackClock();
 
   return (
     // Measures the notch and home-indicator areas so child components can avoid them.
     <SafeAreaProvider>
       {/* White status bar text (clock, battery) on the dark background */}
       <StatusBar barStyle="light-content" />
-      <View style={styles.root}>
+      {/* Watches (never blocks) every touch, so a tap outside the Now
+          Playing pill can close its controls. */}
+      <View
+        style={styles.root}
+        onTouchStart={watchOutsideTaps.onTouchStart}
+        onTouchEnd={watchOutsideTaps.onTouchEnd}
+      >
         {/* Keeps track of which screen is open. Every navigator must be inside it. */}
         <NavigationContainer theme={navTheme}>
-          <BottomTabs />
+          <RootStack />
         </NavigationContainer>
       </View>
     </SafeAreaProvider>

@@ -14,6 +14,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import { NowPlayingPill, PILL_HEIGHT } from '../components/NowPlayingPill';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { usePlayerStore } from '../store/playerStore';
+import type { RootStackParamList } from './RootStack';
 import { useBlurTarget } from '../theme/BlurTarget';
 import { colors } from '../theme/colors';
 
@@ -21,12 +25,17 @@ const BAR_HEIGHT = 68;
 const SIDE_MARGIN = 12; // gap between the pill and the screen edges
 const BOTTOM_GAP = 8; // gap between the pill and the bottom safe area
 const INNER_PADDING = 6; // gap between the pill's edge and the bubble
+const PLAYER_GAP = 10; // gap between the Now Playing pill and the tab bar
 
 // How much space screens must leave at the bottom so their last item
-// isn't hidden behind the floating tab bar.
-export function useTabBarSpace() {
+// isn't hidden behind the floating tab bar, and the Now Playing pill above
+// it when a song is loaded. The Queue page has no pill (it has the
+// turntable), so it passes { withPlayer: false }.
+export function useTabBarSpace({ withPlayer = true } = {}) {
   const insets = useSafeAreaInsets();
-  return insets.bottom + BOTTOM_GAP + BAR_HEIGHT + 16;
+  const hasPlayer = usePlayerStore(state => state.current !== null);
+  const playerSpace = withPlayer && hasPlayer ? PILL_HEIGHT + PLAYER_GAP : 0;
+  return insets.bottom + BOTTOM_GAP + BAR_HEIGHT + 16 + playerSpace;
 }
 
 // A soft purple glow under the pill, drawn as an ellipse that fades out.
@@ -55,7 +64,7 @@ function Glow({ width }: { width: number }) {
 // React Navigation calls it with the current `state` (which tab is open),
 // `descriptors` (each tab's options) and `navigation` (to switch tabs).
 // Pages that cover the whole screen, so the tab bar is hidden on them.
-const PAGES_WITHOUT_TAB_BAR = ['EditCover'];
+const PAGES_WITHOUT_TAB_BAR = ['EditCover', 'Search'];
 
 export function GlassTabBar({
   state,
@@ -75,6 +84,11 @@ export function GlassTabBar({
   const bubbleX = useRef(new Animated.Value(0)).current;
   const bubbleStretch = useRef(new Animated.Value(1)).current;
   const hasPlacedBubble = useRef(false);
+
+  // The Now Playing pill above the bar.
+  const hasSong = usePlayerStore(p => p.current !== null);
+  // Not on the Queue page: that page is the player, with its turntable.
+  const showPlayer = hasSong && state.routes[state.index].name !== 'Queue';
 
   useEffect(() => {
     if (barWidth === 0) {
@@ -132,82 +146,102 @@ export function GlassTabBar({
       // "box-none": the wrapper itself ignores taps, its children don't.
       pointerEvents="box-none"
     >
-      {barWidth > 0 && <Glow width={barWidth} />}
+      {showPlayer && (
+        <View style={styles.player}>
+          <NowPlayingPill
+            // The full player lives one level up, over the tabs.
+            onOpenPlayer={() =>
+              navigation
+                .getParent<NativeStackNavigationProp<RootStackParamList>>()
+                ?.navigate('Player')
+            }
+            blurTarget={blurTarget}
+          />
+        </View>
+      )}
 
-      <View style={styles.pill} onLayout={onLayout}>
-        {/* 1. The frosted glass: blurs whatever is behind the pill. */}
-        <BlurView
-          style={StyleSheet.absoluteFill}
-          tint="dark"
-          intensity={40}
-          blurMethod="dimezisBlurView" // Android: real blur (iOS ignores this)
-          blurTarget={blurTarget}
-        />
-        {/* 2. A purple tint over the blur, so the bar always looks on-brand. */}
-        <View style={[StyleSheet.absoluteFill, styles.tint]} />
-        {/* 3. A faint light from the top edge, like light hitting glass. */}
-        <LinearGradient
-          colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']}
-          style={StyleSheet.absoluteFill}
-        />
+      {/* The tab bar and its glow. */}
+      <View>
+        {barWidth > 0 && <Glow width={barWidth} />}
 
-        {/* 4. The bubble behind the active tab. It is one view that moves,
+        <View style={styles.pill} onLayout={onLayout}>
+          {/* 1. The frosted glass: blurs whatever is behind the pill. */}
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            tint="dark"
+            intensity={40}
+            blurMethod="dimezisBlurView" // Android: real blur (iOS ignores this)
+            blurTarget={blurTarget}
+          />
+          {/* 2. A purple tint over the blur, so the bar always looks on-brand. */}
+          <View style={[StyleSheet.absoluteFill, styles.tint]} />
+          {/* 3. A faint light from the top edge, like light hitting glass. */}
+          <LinearGradient
+            colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']}
+            style={StyleSheet.absoluteFill}
+          />
+
+          {/* 4. The bubble behind the active tab. It is one view that moves,
             not one per tab, which is what makes it slide. */}
-        {barWidth > 0 && (
-          <Animated.View
-            style={[
-              styles.bubble,
-              {
-                width: tabWidth,
-                transform: [{ translateX: bubbleX }, { scaleX: bubbleStretch }],
-              },
-            ]}
-          >
-            <LinearGradient
-              colors={['rgba(255,255,255,0.22)', 'rgba(168,85,247,0.28)']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </Animated.View>
-        )}
+          {barWidth > 0 && (
+            <Animated.View
+              style={[
+                styles.bubble,
+                {
+                  width: tabWidth,
+                  transform: [
+                    { translateX: bubbleX },
+                    { scaleX: bubbleStretch },
+                  ],
+                },
+              ]}
+            >
+              <LinearGradient
+                colors={['rgba(255,255,255,0.22)', 'rgba(168,85,247,0.28)']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
+          )}
 
-        {/* 5. The tab buttons, on top of everything. */}
-        <View style={styles.row}>
-          {state.routes.map((route, index) => {
-            const focused = state.index === index;
-            const { options } = descriptors[route.key];
-            const color = focused ? colors.textPrimary : colors.textSecondary;
-            const label = options.title ?? route.name;
+          {/* 5. The tab buttons, on top of everything. */}
+          <View style={styles.row}>
+            {state.routes.map((route, index) => {
+              const focused = state.index === index;
+              const { options } = descriptors[route.key];
+              const color = focused ? colors.textPrimary : colors.textSecondary;
+              const label = options.title ?? route.name;
 
-            const onPress = () => {
-              // Tell the screen its tab was pressed. A screen can cancel the
-              // switch with preventDefault (used later, e.g. scroll to top).
-              const event = navigation.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) {
-                navigation.navigate(route.name, route.params);
-              }
-            };
+              const onPress = () => {
+                // Tell the screen its tab was pressed. A screen can cancel the
+                // switch with preventDefault (used later, e.g. scroll to top).
+                const event = navigation.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (!focused && !event.defaultPrevented) {
+                  navigation.navigate(route.name, route.params);
+                }
+              };
 
-            return (
-              <Pressable
-                key={route.key}
-                onPress={onPress}
-                style={styles.tab}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: focused }}
-                accessibilityLabel={label}
-              >
-                {/* The icon comes from the tab's options in BottomTabs.tsx. */}
-                {options.tabBarIcon?.({ focused, color, size: 24 })}
-                <Text style={[styles.label, { color }]}>{label}</Text>
-              </Pressable>
-            );
-          })}
+              return (
+                <Pressable
+                  key={route.key}
+                  onPress={onPress}
+                  style={styles.tab}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: focused }}
+                  accessibilityLabel={label}
+                >
+                  {/* The icon comes from the tab's options in BottomTabs.tsx. */}
+                  {options.tabBarIcon?.({ focused, color, size: 24 })}
+                  <Text style={[styles.label, { color }]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       </View>
     </View>
@@ -221,6 +255,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: SIDE_MARGIN,
     right: SIDE_MARGIN,
+  },
+  player: {
+    marginBottom: PLAYER_GAP,
   },
   glow: {
     position: 'absolute',

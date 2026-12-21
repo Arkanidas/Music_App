@@ -18,7 +18,8 @@ import { formatTotalTime } from '../utils/format';
 // and the list of songs up next in a rounded sheet below.
 export function QueueScreen() {
   const insets = useSafeAreaInsets();
-  const tabBarSpace = useTabBarSpace();
+  // No Now Playing pill on this page, so only the tab bar needs space.
+  const tabBarSpace = useTabBarSpace({ withPlayer: false });
   const { width } = useWindowDimensions();
 
   // Read from the shared player store. Each line subscribes to one piece,
