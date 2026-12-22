@@ -24,6 +24,7 @@ export type SearchItem = {
   subtitle: string; // the artist or owner: "Luna Okafor" ("" for artists)
   coverArt: ImageSourcePropType | null;
   song?: Song; // songs carry the whole song, so they can be played
+  artistId?: string; // songs and albums: whose they are, for the artist link
 };
 
 // The results, in the order the "All" filter shows them.
@@ -50,6 +51,7 @@ export async function searchLibrary(query: string): Promise<SearchItem[]> {
       id: song.id,
       title: song.title,
       subtitle: song.artist,
+      artistId: song.artistId,
       coverArt: song.coverArt,
       song,
     }));
@@ -62,6 +64,7 @@ export async function searchLibrary(query: string): Promise<SearchItem[]> {
       id: album.id,
       title: album.name,
       subtitle: album.artist,
+      artistId: album.artistId,
       coverArt: album.coverArt,
     }));
 

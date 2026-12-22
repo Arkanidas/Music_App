@@ -13,3 +13,13 @@ export async function setSongStarred(
   await new Promise<void>(resolve => setTimeout(resolve, 150));
   console.log(`(stub) ${starred ? 'star' : 'unstar'} ${songId}`);
 }
+
+// Following an artist. Navidrome has no "follow", so this uses its
+// favourites for artists instead (star / unstar with artistId=…).
+export async function setArtistStarred(
+  artistId: string,
+  starred: boolean,
+): Promise<void> {
+  await new Promise<void>(resolve => setTimeout(resolve, 150));
+  console.log(`(stub) ${starred ? 'star' : 'unstar'} artist ${artistId}`);
+}

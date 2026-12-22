@@ -5,6 +5,7 @@ import {
   Animated,
   Easing,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,10 +13,14 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { usePlayerStore } from '../store/playerStore';
+import { useToastStore } from '../store/toastStore';
 import { useRecommendationsStore } from '../store/recommendationsStore';
 import { useScreenBlurTarget } from '../theme/BlurTarget';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
+import { useAddToPlaylist } from '../hooks/useAddToPlaylist';
+import { useOpenArtist } from '../hooks/useOpenArtist';
+import { ArtistLink } from './ArtistLink';
 import { CoverImage } from './CoverImage';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -43,8 +48,11 @@ const EDGE = 12; // the menu never gets closer than this to the screen edge
 export function SongMenu({ song, anchor, onClose }: Props) {
   const playNext = usePlayerStore(state => state.playNext);
   const addToQueue = usePlayerStore(state => state.addToQueue);
+  const showToast = useToastStore(state => state.showToast);
   const dontRecommend = useRecommendationsStore(state => state.dontRecommend);
   const blurTarget = useScreenBlurTarget();
+  const openArtist = useOpenArtist();
+  const addToPlaylist = useAddToPlaylist();
 
   // Keep showing the last song while the menu fades out after closing,
   // otherwise the content would vanish before the animation is done.
@@ -90,21 +98,39 @@ export function SongMenu({ song, anchor, onClose }: Props) {
     {
       label: 'Play next',
       icon: 'skip-next-circle-outline',
-      onPress: run(() => playNext(shown.song)),
+      onPress: run(() => {
+        playNext(shown.song);
+        showToast({ name: shown.song.title, message: 'will play next' });
+      }),
     },
     {
       label: 'Add to queue',
       icon: 'playlist-plus',
-      onPress: run(() => addToQueue(shown.song)),
+      onPress: run(() => {
+        addToQueue(shown.song);
+        showToast({
+          name: shown.song.title,
+          message: 'has been added to your queue',
+        });
+      }),
     },
-    // These two don't do anything yet: there's no playlist picker or
-    // artist page. They just close the menu for now.
+    // Opens the page for picking playlists, growing out of the ⋮ button.
     {
       label: 'Add to playlist',
       icon: 'plus-box-multiple-outline',
-      onPress: run(),
+      onPress: run(() => {
+        const open = () => addToPlaylist(shown.song, shown.anchor);
+        // iOS can't open a page over the app while this menu (a Modal) is
+        // still closing, so there it waits until the menu is gone.
+        if (Platform.OS === 'ios') setTimeout(open, 200);
+        else open();
+      }),
     },
-    { label: 'Go to artist', icon: 'account-music-outline', onPress: run() },
+    {
+      label: 'Go to artist',
+      icon: 'account-music-outline',
+      onPress: run(() => openArtist(shown.song.artistId)),
+    },
   ];
 
   // Open upwards when the button is in the lower half of the screen, so the
@@ -182,9 +208,13 @@ export function SongMenu({ song, anchor, onClose }: Props) {
                 <Text style={styles.headerTitle} numberOfLines={1}>
                   {shown.song.title}
                 </Text>
-                <Text style={styles.headerArtist} numberOfLines={1}>
-                  {shown.song.artist}
-                </Text>
+                <ArtistLink
+                  artistId={shown.song.artistId}
+                  name={shown.song.artist}
+                  style={styles.headerArtist}
+                  numberOfLines={1}
+                  onOpen={onClose}
+                />
               </View>
             </View>
             <View style={styles.divider} />

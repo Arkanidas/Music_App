@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchPlaylist, PlaylistWithSongs } from '../api/library';
+import { usePlaylistStore } from '../store/playlistStore';
 
 type Result = {
   playlist: PlaylistWithSongs | null;
@@ -7,7 +8,8 @@ type Result = {
   error: boolean; // true when loading failed (e.g. the Pi is offline)
 };
 
-// Loads a playlist by id and re-loads when the id changes.
+// Loads a playlist by id and re-loads when the id changes, or when the user
+// adds or removes a song in it.
 // Screens just call usePlaylist(id) and draw whatever comes back.
 export function usePlaylist(playlistId: string): Result {
   const [result, setResult] = useState<Result>({
@@ -16,11 +18,19 @@ export function usePlaylist(playlistId: string): Result {
     error: false,
   });
 
+  const edit = usePlaylistStore(state => state.edits[playlistId]);
+
   useEffect(() => {
     // If the id changes (or the screen closes) before the answer arrives,
     // the old answer is ignored instead of overwriting the new one.
     let cancelled = false;
-    setResult({ playlist: null, loading: true, error: false });
+    // Re-loading the same playlist keeps the old songs on screen meanwhile,
+    // so the page doesn't blink.
+    setResult(old =>
+      old.playlist?.id === playlistId
+        ? old
+        : { playlist: null, loading: true, error: false },
+    );
     fetchPlaylist(playlistId)
       .then(playlist => {
         if (!cancelled) setResult({ playlist, loading: false, error: false });
@@ -32,7 +42,7 @@ export function usePlaylist(playlistId: string): Result {
     return () => {
       cancelled = true;
     };
-  }, [playlistId]);
+  }, [playlistId, edit]);
 
   return result;
 }

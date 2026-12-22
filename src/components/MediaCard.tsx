@@ -1,6 +1,7 @@
 import { ImageSourcePropType, Pressable, StyleSheet, Text } from 'react-native';
 import { colors } from '../theme/colors';
 import { Album, Song } from '../types/music';
+import { ArtistLink } from './ArtistLink';
 import { CoverImage } from './CoverImage';
 
 // What a card needs to show. Songs and albums are turned into this shape,
@@ -10,6 +11,7 @@ export type CardItem = {
   title: string;
   subtitle: string;
   coverArt: ImageSourcePropType | null;
+  artistId?: string; // when the subtitle is an artist
 };
 
 // Converters: pick the fields a card needs from a Song or an Album.
@@ -18,6 +20,7 @@ export const songToCard = (song: Song): CardItem => ({
   title: song.title,
   subtitle: song.artist,
   coverArt: song.coverArt,
+  artistId: song.artistId,
 });
 
 export const albumToCard = (album: Album): CardItem => ({
@@ -25,17 +28,20 @@ export const albumToCard = (album: Album): CardItem => ({
   title: album.name,
   subtitle: album.artist,
   coverArt: album.coverArt,
+  artistId: album.artistId,
 });
 
 type Props = {
   item: CardItem;
   width: number; // the cover is a square this wide; the text wraps to fit
   onPress?: (item: CardItem) => void; // later: play the song / open the album
+  // Make the artist's name open their page (not on Home, see CardGrid).
+  linkArtist?: boolean;
 };
 
 // A big square cover with a title and subtitle under it.
 // Used in the horizontal sections on Home and in the "See all" grids.
-export function MediaCard({ item, width, onPress }: Props) {
+export function MediaCard({ item, width, onPress, linkArtist }: Props) {
   return (
     <Pressable
       onPress={() => onPress?.(item)}
@@ -47,9 +53,18 @@ export function MediaCard({ item, width, onPress }: Props) {
       <Text style={styles.title} numberOfLines={1}>
         {item.title}
       </Text>
-      <Text style={styles.subtitle} numberOfLines={2}>
-        {item.subtitle}
-      </Text>
+      {linkArtist && item.artistId ? (
+        <ArtistLink
+          artistId={item.artistId}
+          name={item.subtitle}
+          style={styles.subtitle}
+          numberOfLines={2}
+        />
+      ) : (
+        <Text style={styles.subtitle} numberOfLines={2}>
+          {item.subtitle}
+        </Text>
+      )}
     </Pressable>
   );
 }

@@ -33,7 +33,9 @@ export function CardGrid({ items }: Props) {
         styles.content,
         { paddingTop: headerHeight + 8, paddingBottom: tabBarSpace },
       ]}
-      renderItem={({ item }) => <MediaCard item={item} width={cardWidth} />}
+      renderItem={({ item }) => (
+        <MediaCard item={item} width={cardWidth} linkArtist />
+      )}
     />
   );
 }

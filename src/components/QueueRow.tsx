@@ -3,6 +3,7 @@ import { GestureResponderHandlers, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
 import { formatDuration } from '../utils/format';
+import { ArtistLink } from './ArtistLink';
 import { CoverImage } from './CoverImage';
 
 // Every queue row is exactly this tall. Dragging relies on it: moving a
@@ -27,9 +28,12 @@ export function QueueRow({ song, dragHandlers, holding = false }: Props) {
         <Text style={styles.title} numberOfLines={1}>
           {song.title}
         </Text>
-        <Text style={styles.artist} numberOfLines={1}>
-          {song.artist}
-        </Text>
+        <ArtistLink
+          artistId={song.artistId}
+          name={song.artist}
+          style={styles.artist}
+          numberOfLines={1}
+        />
       </View>
       <Text style={styles.duration}>{formatDuration(song.duration)}</Text>
 

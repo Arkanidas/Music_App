@@ -1,4 +1,5 @@
-import { getMockPlaylists, getMockPlaylistSongs } from '../data/mockLibrary';
+import { allMockSongs, getMockPlaylists } from '../data/mockLibrary';
+import { playlistSongIds, usePlaylistStore } from '../store/playlistStore';
 import { Playlist, Song } from '../types/music';
 
 // The one place screens get library data from. Right now it answers with
@@ -22,7 +23,12 @@ export async function fetchPlaylist(
   if (!playlist) {
     return null;
   }
-  const songs = getMockPlaylistSongs(playlistId);
+  // Its songs, including the ones the user added or removed.
+  const byId = new Map(allMockSongs().map(song => [song.id, song]));
+  const { edits } = usePlaylistStore.getState();
+  const songs = playlistSongIds(edits, playlistId).flatMap(
+    id => byId.get(id) ?? [],
+  );
   return {
     ...playlist,
     songCount: songs.length,

@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QueueList } from '../components/QueueList';
+import { ArtistLink } from '../components/ArtistLink';
 import { Turntable } from '../components/Turntable';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
 import { usePlayerStore } from '../store/playerStore';
@@ -52,9 +53,12 @@ export function QueueScreen() {
             <Text style={styles.songTitle} numberOfLines={1}>
               {current.title}
             </Text>
-            <Text style={styles.songArtist} numberOfLines={1}>
-              {current.artist}
-            </Text>
+            <ArtistLink
+              artistId={current.artistId}
+              name={current.artist}
+              style={styles.songArtist}
+              numberOfLines={1}
+            />
           </View>
           <Pressable
             onPress={togglePlay}

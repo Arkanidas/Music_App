@@ -3,6 +3,7 @@ import { ComponentRef, memo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
+import { ArtistLink } from './ArtistLink';
 import { CoverImage } from './CoverImage';
 import type { MenuAnchor } from './SongMenu';
 
@@ -60,9 +61,12 @@ export const PlaylistSongRow = memo(function PlaylistSongRowView({
         >
           {song.title}
         </Text>
-        <Text style={styles.artist} numberOfLines={1}>
-          {song.artist}
-        </Text>
+        <ArtistLink
+          artistId={song.artistId}
+          name={song.artist}
+          style={styles.artist}
+          numberOfLines={1}
+        />
       </View>
 
       <Pressable

@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { watchOutsideTaps } from './src/components/NowPlayingPill';
+import { Toast } from './src/components/Toast';
 import { RootStack } from './src/navigation/RootStack';
 import { usePlaybackClock } from './src/hooks/usePlaybackClock';
 import { useServerPing } from './src/hooks/useServerPing';
@@ -55,6 +56,9 @@ function App() {
         <NavigationContainer theme={navTheme}>
           <RootStack />
         </NavigationContainer>
+        {/* Short messages at the top, like "… has been added to your queue".
+            Last, so it's drawn above every page. */}
+        <Toast />
       </View>
     </SafeAreaProvider>
   );

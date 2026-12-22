@@ -2,7 +2,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ComponentProps, useEffect, useRef, useState } from 'react';
+import {
+  ComponentProps,
+  ComponentRef,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Animated,
   Easing,
@@ -17,19 +23,23 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useEqualizer } from '../hooks/useEqualizer';
 import { usePlayerStore } from '../store/playerStore';
 import { colors } from '../theme/colors';
+import { bubbleAnchor } from './BubbleReveal';
 import { CoverImage } from './CoverImage';
+import { ProgressRing } from './ProgressRing';
 
 export const PILL_HEIGHT = 56;
-const COVER = 40;
-const PAD = 8; // space between the pill's edge and the cover
+const COVER = 34;
+const RING = 40; // the progress ring around the cover, with a small gap
+const PAD = 8; // space between the pill's edge and the ring
 const HOLD_MS = 350; // holding this long opens the controls
 const IDLE_CLOSE_MS = 3000; // the controls close after 3 s untouched
 const ORCHID = '#E879F9'; // the border colour while holding
 
 // Width of the open pill: exactly its contents, no empty space.
-// cover + EQ + divider + ⏮ ⏯ ⏭, with their gaps (see styles below).
+// ring + EQ + divider + ⏮ ⏯ ⏭, with their gaps (see styles below), and the
+// 1 px border on both sides.
 const OPEN_WIDTH =
-  PAD + COVER + 10 + 18 + 12 + 1 + 12 + 44 + 8 + 46 + 8 + 44 + PAD;
+  PAD + RING + 10 + 18 + 12 + 1 + 12 + 44 + 8 + 46 + 8 + 44 + PAD + 2;
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -75,13 +85,15 @@ export const watchOutsideTaps = {
 
 // The "Now Playing" pill above the tab bar, like Spotify's mini player.
 //  • Resting: a spinning cover, a moving equalizer, "Now Playing" and the
-//    song, and a thin progress line along the bottom edge.
-//  • Tap: opens the player.
+//    song. A thin violet line around the cover fills up as the song plays.
+//  • Tap: opens the player, which bursts out of the pill like a bubble
+//    (see BubbleReveal.tsx).
 //  • Press and hold: the pill shrinks a little and starts to glow; after
 //    350 ms a light vibration, and it grows out to both sides into ⏮ ⏯ ⏭ controls, which close again
 //    after 3 s without a touch, or with a quick tap anywhere else. The rest
 //    of the app keeps working meanwhile: you can scroll and switch pages
-//    with the controls open.
+//    with the controls open. A tap on the cover or equalizer still opens
+//    the player, so you don't have to wait for the controls to close.
 export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
   const current = usePlayerStore(state => state.current);
   const isPlaying = usePlayerStore(state => state.isPlaying);
@@ -100,6 +112,39 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
   const title = useRef(new Animated.Value(1)).current; // the text's opacity
   const buttons = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pillRef = useRef<ComponentRef<typeof View>>(null);
+
+  // ── Opening the player ──
+  // Finds where the pill is on screen, so the player's bubble can grow out
+  // of exactly that spot (and later shrink back into it).
+  const measurePill = (
+    done: (rect: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }) => void,
+  ) => {
+    if (!pillRef.current) return done({ x: 0, y: 0, width: 0, height: 0 });
+    pillRef.current.measureInWindow((x, y, w, h) =>
+      done({ x, y, width: w, height: h }),
+    );
+  };
+  useEffect(() => {
+    bubbleAnchor.measure = measurePill;
+    return () => {
+      bubbleAnchor.measure = null;
+    };
+  });
+
+  const openPlayer = () => {
+    measurePill(rect => {
+      bubbleAnchor.origin = rect.width > 0 ? rect : null;
+      onOpenPlayer();
+    });
+    // Tapped from the open controls: they close behind the player.
+    if (open) close();
+  };
 
   // ── Opening and closing ──
   const restartIdleTimer = () => {
@@ -259,7 +304,7 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
       </Animated.View>
 
       <Pressable
-        onPress={open ? restartIdleTimer : onOpenPlayer}
+        onPress={open ? restartIdleTimer : openPlayer}
         onPressIn={open ? undefined : startHold}
         onPressOut={open ? undefined : releaseHold}
         onLongPress={open ? undefined : expand}
@@ -269,6 +314,7 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
         accessibilityHint="Opens the player. Hold for play controls."
       >
         <Animated.View
+          ref={pillRef}
           onLayout={(e: LayoutChangeEvent) => {
             if (!open) restWidth.current = e.nativeEvent.layout.width;
           }}
@@ -289,8 +335,24 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
             style={StyleSheet.absoluteFill}
           />
 
-          <SpinningCover isPlaying={isPlaying} source={current.coverArt} />
-          <Equalizer isPlaying={isPlaying} songId={current.id} />
+          {/* The cover and equalizer. While the controls are open they're
+              their own button that opens the player (closed, the whole
+              pill already does, so this one stays switched off). */}
+          <Pressable
+            disabled={!open}
+            onPress={openPlayer}
+            hitSlop={{ top: 8, bottom: 8, left: PAD }}
+            style={styles.coverArea}
+            accessibilityRole="button"
+            accessibilityLabel="Open the player"
+          >
+            {/* The ring stays still; only the cover inside it spins. */}
+            <View style={styles.ring}>
+              <ProgressRing size={RING} />
+              <SpinningCover isPlaying={isPlaying} source={current.coverArt} />
+            </View>
+            <Equalizer isPlaying={isPlaying} songId={current.id} />
+          </Pressable>
 
           {/* Closed: the text. While open it fades out underneath the
                 buttons (it's taken out of the layout so it can't widen the
@@ -337,8 +399,6 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
               />
             </View>
           )}
-
-          <ProgressLine />
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -461,24 +521,6 @@ function ControlButton({
   );
 }
 
-// ─── The 2 px progress line along the bottom edge ──────────────────────────
-// Its own component, so only this re-draws every second, not the whole pill.
-function ProgressLine() {
-  const fraction = usePlayerStore(state =>
-    state.current ? state.position / state.current.duration : 0,
-  );
-  return (
-    <View style={styles.progressTrack} pointerEvents="none">
-      <View
-        style={[
-          styles.progressFill,
-          { width: `${Math.min(100, fraction * 100)}%` },
-        ]}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   wrap: {
     alignSelf: 'center', // centred above the tab bar; grows to both sides
@@ -503,6 +545,16 @@ const styles = StyleSheet.create({
     paddingLeft: PAD,
     paddingRight: PAD,
     backgroundColor: 'rgba(20, 12, 36, 0.6)',
+  },
+  coverArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ring: {
+    width: RING,
+    height: RING,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cover: {
     width: COVER,
@@ -531,7 +583,7 @@ const styles = StyleSheet.create({
   textOverlay: {
     position: 'absolute',
     // Same spot as when it's in the row (its own 12 px margin still applies).
-    left: PAD + COVER + 10 + 18,
+    left: PAD + RING + 10 + 18,
   },
   nowPlaying: {
     color: colors.textPrimary,
@@ -575,17 +627,5 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.6,
-  },
-  progressTrack: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  progressFill: {
-    height: 2,
-    backgroundColor: colors.accentLight,
   },
 });

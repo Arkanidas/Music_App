@@ -16,6 +16,22 @@ type AlbumData = {
   tracks: TrackData[];
 };
 
+// A made-up but fixed play count (0–150) for each song, from its id.
+function mockPlayCount(songId: string): number {
+  // FNV-1a: a simple hash that gives very different numbers even for
+  // ids that differ in one letter.
+  let hash = 2166136261;
+  for (const char of songId) {
+    // eslint-disable-next-line no-bitwise -- a hash is bit-mixing by design
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  // Squared, so most songs have few plays and a handful have many.
+  // eslint-disable-next-line no-bitwise -- turns the hash into a positive number
+  const x = ((hash >>> 0) % 1000) / 1000;
+  return Math.round(x * x * 150);
+}
+
 // Turns the short data below into full Artist → Album → Song objects.
 // It fills in ids, track numbers, links back to the artist and album,
 // and totals (song count, album length), so the data stays readable.
@@ -36,6 +52,7 @@ function makeArtist(index: number, name: string, albums: AlbumData[]): Artist {
       albumId,
       coverArt: PLACEHOLDER_COVER,
       genre: albumData.genre,
+      playCount: mockPlayCount(`${albumId}-so-${i + 1}`),
     }));
 
     return {
@@ -113,6 +130,13 @@ export function getMockJustReleased(count = 20): Album[] {
 // The placeholder library: 4 artists, 4–5 albums each, 8–10 songs per album.
 export const mockLibrary: Artist[] = [
   makeArtist(1, 'Neon Harbor', [
+    // A single: one song on its own.
+    {
+      name: 'Afterglow',
+      genre: 'Synthwave',
+      releaseDate: '2026-11-14',
+      tracks: [['Afterglow', 216]],
+    },
     {
       name: 'Midnight Transit',
       genre: 'Synthwave',
@@ -180,6 +204,13 @@ export const mockLibrary: Artist[] = [
   ]),
 
   makeArtist(2, 'The Velvet Pines', [
+    // A single: one song on its own.
+    {
+      name: 'Pinewood',
+      genre: 'Indie Rock',
+      releaseDate: '2026-09-05',
+      tracks: [['Pinewood', 201]],
+    },
     {
       name: 'Woodsmoke & Wires',
       genre: 'Indie Rock',
@@ -262,6 +293,13 @@ export const mockLibrary: Artist[] = [
   ]),
 
   makeArtist(3, 'Luna Okafor', [
+    // A single: one song on its own.
+    {
+      name: 'Indigo',
+      genre: 'Neo Soul',
+      releaseDate: '2025-10-17',
+      tracks: [['Indigo', 229]],
+    },
     {
       name: 'Satin Hours',
       genre: 'R&B',
@@ -329,6 +367,13 @@ export const mockLibrary: Artist[] = [
   ]),
 
   makeArtist(4, 'Kiln & Copper', [
+    // A single: one song on its own.
+    {
+      name: 'Ember',
+      genre: 'Folktronica',
+      releaseDate: '2026-02-20',
+      tracks: [['Ember', 244]],
+    },
     {
       name: 'First Light Foundry',
       genre: 'Folktronica',

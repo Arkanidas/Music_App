@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ComponentRef, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -11,18 +12,15 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar } from '../components/Avatar';
 import { PlaylistRow, PlaylistTile } from '../components/PlaylistItems';
 import { SortMenu, SortOption } from '../components/SortMenu';
-import { getMockPlaylists } from '../data/mockLibrary';
-import { USER_NAME } from '../data/mockUser';
+import { useAddToPlaylist } from '../hooks/useAddToPlaylist';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
 import type { PlaylistsStackParamList } from '../navigation/PlaylistsStack';
+import { usePlayerStore } from '../store/playerStore';
+import { usePlaylists } from '../store/playlistStore';
 import { colors } from '../theme/colors';
 import { Playlist } from '../types/music';
-
-// Placeholder playlists. Later: the playlists on your Navidrome server.
-const allPlaylists = getMockPlaylists();
 
 type ViewMode = 'list' | 'grid';
 type SortMode = 'recent' | 'alphabetical' | 'mostUsed';
@@ -62,7 +60,7 @@ const GRID_COLUMNS = 3;
 const GRID_GAP = 12;
 
 // The Playlists tab, styled like Spotify's "Your Library":
-// heading + avatar, a toolbar (filter, list/grid switch), then the playlists.
+// heading + the add button, a toolbar (filter, list/grid switch), then the playlists.
 export function PlaylistsScreen() {
   const insets = useSafeAreaInsets();
   // Typed navigation: TypeScript checks that 'Playlist' gets a playlistId.
@@ -83,11 +81,12 @@ export function PlaylistsScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const sortLabel = SORT_OPTIONS.find(o => o.value === sortMode)?.label;
 
-  // useMemo only re-sorts when the sort mode changes, not on every render
+  // useMemo only re-sorts when the sort mode or a playlist changes, not on every render
   // (for example when the menu opens or closes).
+  const allPlaylists = usePlaylists();
   const playlists = useMemo(
     () => sortPlaylists(allPlaylists, sortMode),
-    [sortMode],
+    [allPlaylists, sortMode],
   );
 
   const chooseSort = (mode: SortMode) => {
@@ -102,10 +101,10 @@ export function PlaylistsScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
-      {/* Heading on the left, profile picture on the right. */}
+      {/* Heading on the left, + on the right. */}
       <View style={styles.header}>
         <Text style={styles.title}>Your library</Text>
-        <Avatar name={USER_NAME} size={40} />
+        <AddButton />
       </View>
 
       {/* Toolbar: filter + current mode on the left, list/grid switch on the
@@ -187,6 +186,46 @@ export function PlaylistsScreen() {
   );
 }
 
+// The round + at the top right: adds the song that's playing to playlists.
+// The "Add to playlist" page grows out of it, like the player grows out of
+// the Now Playing pill.
+function AddButton() {
+  const button = useRef<ComponentRef<typeof View>>(null);
+  const addToPlaylist = useAddToPlaylist();
+  const open = () =>
+    button.current?.measureInWindow((x, y, w, h) =>
+      addToPlaylist(usePlayerStore.getState().current, {
+        x,
+        y,
+        width: w,
+        height: h,
+      }),
+    );
+  return (
+    <Pressable
+      ref={button}
+      onPress={open}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel="Add the current song to a playlist"
+      style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+    >
+      {/* The same purple the page starts with as it grows. */}
+      <LinearGradient
+        colors={['#7C3AED', '#3C186E']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <MaterialCommunityIcons
+        name="plus"
+        size={26}
+        color={colors.textPrimary}
+      />
+    </Pressable>
+  );
+}
+
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 // A plain icon button. `label` is read out by screen readers.
@@ -231,6 +270,16 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '800',
     letterSpacing: -0.5,
+  },
+  addButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
   },
   toolbar: {
     flexDirection: 'row',

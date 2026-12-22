@@ -16,7 +16,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SearchItem, SearchKind } from '../api/search';
 import { CoverImage } from '../components/CoverImage';
+import { ArtistLink } from '../components/ArtistLink';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
+import { useOpenArtist } from '../hooks/useOpenArtist';
 import { useSearch } from '../hooks/useSearch';
 import type { TabParamList } from '../navigation/BottomTabs';
 import type { HomeStackParamList } from '../navigation/HomeStack';
@@ -55,6 +57,7 @@ export function SearchScreen({ navigation }: Props) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const { results, loading } = useSearch(query);
+  const openArtist = useOpenArtist();
   const shown =
     filter === 'all' ? results : results.filter(item => item.kind === filter);
 
@@ -77,6 +80,8 @@ export function SearchScreen({ navigation }: Props) {
     Keyboard.dismiss();
     if (item.kind === 'song' && item.song) {
       playList([item.song], `search-${item.song.id}`);
+    } else if (item.kind === 'artist') {
+      openArtist(item.id);
     } else if (item.kind === 'playlist') {
       // Home and Playlists are separate tabs, so this goes through the tab
       // navigator (getParent). initial: false keeps the library page under
@@ -298,9 +303,18 @@ function SearchRow({
   onAction: (anchor?: MenuAnchor) => void;
 }) {
   const buttonRef = useRef<ComponentRef<typeof Pressable>>(null);
-  const subtitle = item.subtitle
-    ? `${KIND_LABEL[item.kind]} · ${item.subtitle}`
-    : KIND_LABEL[item.kind];
+  // "Song · Luna Okafor": the artist's name opens their page.
+  const subtitle =
+    item.subtitle && item.artistId ? (
+      <>
+        {KIND_LABEL[item.kind]} ·{' '}
+        <ArtistLink artistId={item.artistId} name={item.subtitle} nested />
+      </>
+    ) : item.subtitle ? (
+      `${KIND_LABEL[item.kind]} · ${item.subtitle}`
+    ) : (
+      KIND_LABEL[item.kind]
+    );
   const isArtist = item.kind === 'artist';
 
   // The ⋮ menu opens next to its button, so measure where the button is.

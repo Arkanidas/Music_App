@@ -18,9 +18,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { BubbleReveal } from '../components/BubbleReveal';
 import { CoverImage } from '../components/CoverImage';
+import { ArtistLink } from '../components/ArtistLink';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
 import { WaveformSlider } from '../components/WaveformSlider';
+import { useBubbleClose } from '../hooks/useBubbleClose';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { usePlayerStore } from '../store/playerStore';
 import { OwnBlurTarget } from '../theme/BlurTarget';
@@ -43,10 +46,12 @@ const TILES: { key: TileKey; label: string; icon: IconName }[] = [
   { key: 'bpm', label: 'BPM', icon: 'pulse' },
 ];
 
-// The full player, opened by tapping the Now Playing pill. It slides up
-// over the whole app (no tab bar), and ⌄ slides it back down.
+// The full player, opened by tapping the Now Playing pill. It bursts out of
+// the pill like a bubble and covers the whole app (no tab bar); ⌄ or the
+// phone's back gesture shrinks it back into the pill (see BubbleReveal).
 // It has two sections:
-//  • Top (always the same): the cover, title, artist, ♥ and ⋮.
+//  • Top (always the same): the cover, title, artist (tap it for their
+//    page), ♥ and ⋮.
 //  • Bottom (changes): a panel picked with the tiles at the very bottom.
 //    Controls (the default) has the waveform and the play buttons; Lyrics,
 //    Artist and BPM get their own panels.
@@ -65,6 +70,9 @@ export function PlayerScreen() {
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const menuButton = useRef<ComponentRef<typeof View>>(null);
 
+  // ⌄ and the back gesture shrink the bubble first, then leave the page.
+  const { closing, onClosed } = useBubbleClose();
+
   // The cover is 78% of the page's width, but never taller than 36% of the
   // screen, so the bottom section still fits on shorter phones.
   const coverSize = Math.min(width * 0.78, height * 0.36, 364);
@@ -72,10 +80,12 @@ export function PlayerScreen() {
   if (!current) {
     // Nothing loaded (e.g. the queue was cleared): just a way back.
     return (
-      <View style={[styles.page, { paddingTop: insets.top }]}>
-        <CloseButton onPress={navigation.goBack} />
-        <Text style={styles.empty}>Nothing is playing</Text>
-      </View>
+      <BubbleReveal closing={closing} onClosed={onClosed}>
+        <View style={[styles.page, { paddingTop: insets.top }]}>
+          <CloseButton onPress={navigation.goBack} />
+          <Text style={styles.empty}>Nothing is playing</Text>
+        </View>
+      </BubbleReveal>
     );
   }
 
@@ -85,131 +95,139 @@ export function PlayerScreen() {
     );
 
   return (
+    // BubbleReveal: the opening and closing animation.
     // OwnBlurTarget: lets the song menu blur this page behind it.
-    <OwnBlurTarget>
-      <View style={[styles.page, { paddingTop: insets.top }]}>
-        {/* Plain dark purple fading to black (the genre lights from
+    <BubbleReveal closing={closing} onClosed={onClosed}>
+      <OwnBlurTarget>
+        <View style={[styles.page, { paddingTop: insets.top }]}>
+          {/* Plain dark purple fading to black (the genre lights from
             GenreBackground.tsx are kept for later). */}
-        <LinearGradient
-          colors={[colors.backgroundTop, colors.background]}
-          locations={[0, 0.6]}
-          style={StyleSheet.absoluteFill}
-        />
-
-        <CloseButton onPress={navigation.goBack} />
-
-        {/* ── Top section: cover, title, artist, ♥, ⋮ ── */}
-        <View style={styles.top}>
-          <View style={styles.cover}>
-            <CoverImage
-              source={current.coverArt}
-              size={coverSize}
-              radius={coverSize * 0.12}
-            />
-          </View>
-
-          <View style={styles.titleRow}>
-            <View style={styles.titleText}>
-              <Text style={styles.title} numberOfLines={1}>
-                {current.title}
-              </Text>
-              <Text style={styles.artist} numberOfLines={1}>
-                {current.artist}
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => toggleFavourite(current.id)}
-              hitSlop={8}
-              style={styles.iconButton}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isFavourite ? 'Remove from favourites' : 'Add to favourites'
-              }
-            >
-              <MaterialCommunityIcons
-                name={isFavourite ? 'heart' : 'heart-outline'}
-                size={28}
-                color={isFavourite ? HEART : colors.textSecondary}
-              />
-            </Pressable>
-            <Pressable
-              ref={menuButton}
-              onPress={openMenu}
-              hitSlop={8}
-              style={styles.iconButton}
-              accessibilityRole="button"
-              accessibilityLabel="More options"
-            >
-              <MaterialCommunityIcons
-                name="dots-vertical"
-                size={26}
-                color={colors.textPrimary}
-              />
-            </Pressable>
-          </View>
-        </View>
-
-        {/* ── Bottom section: the active tile's panel, then the tiles ── */}
-        <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
           <LinearGradient
-            colors={['#1E1236', colors.background]}
-            style={[StyleSheet.absoluteFill, styles.bottomFill]}
+            colors={[colors.backgroundTop, colors.background]}
+            locations={[0, 0.6]}
+            style={StyleSheet.absoluteFill}
           />
-          <FadeIn key={tile} style={styles.panel}>
-            {tile === 'controls' && <ControlsPanel song={current} />}
-            {tile === 'lyrics' && (
-              <ComingSoon
-                icon="message-text-outline"
-                text="The song's lyrics will scroll here, in time with the music."
-              />
-            )}
-            {tile === 'artist' && (
-              <ComingSoon
-                icon="account-outline"
-                text={`About ${current.artist}: a photo, a short bio and their albums.`}
-              />
-            )}
-            {tile === 'bpm' && (
-              <ComingSoon
-                icon="pulse"
-                text="The song's tempo in beats per minute, and other songs with the same feel."
-              />
-            )}
-          </FadeIn>
 
-          <View style={styles.tiles}>
-            {TILES.map(item => {
-              const selected = item.key === tile;
-              const tint = selected ? colors.textPrimary : colors.textSecondary;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => setTile(item.key)}
-                  style={[styles.tile, selected && styles.tileSelected]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                >
-                  <MaterialCommunityIcons
-                    name={item.icon}
-                    size={26}
-                    color={tint}
-                  />
-                  <Text style={[styles.tileLabel, { color: tint }]}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+          <CloseButton onPress={navigation.goBack} />
+
+          {/* ── Top section: cover, title, artist, ♥, ⋮ ── */}
+          <View style={styles.top}>
+            <View style={styles.cover}>
+              <CoverImage
+                source={current.coverArt}
+                size={coverSize}
+                radius={coverSize * 0.12}
+              />
+            </View>
+
+            <View style={styles.titleRow}>
+              <View style={styles.titleText}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {current.title}
+                </Text>
+                <ArtistLink
+                  artistId={current.artistId}
+                  name={current.artist}
+                  style={styles.artist}
+                  numberOfLines={1}
+                />
+              </View>
+              <Pressable
+                onPress={() => toggleFavourite(current.id)}
+                hitSlop={8}
+                style={styles.iconButton}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isFavourite ? 'Remove from favourites' : 'Add to favourites'
+                }
+              >
+                <MaterialCommunityIcons
+                  name={isFavourite ? 'heart' : 'heart-outline'}
+                  size={28}
+                  color={isFavourite ? HEART : colors.textSecondary}
+                />
+              </Pressable>
+              <Pressable
+                ref={menuButton}
+                onPress={openMenu}
+                hitSlop={8}
+                style={styles.iconButton}
+                accessibilityRole="button"
+                accessibilityLabel="More options"
+              >
+                <MaterialCommunityIcons
+                  name="dots-vertical"
+                  size={26}
+                  color={colors.textPrimary}
+                />
+              </Pressable>
+            </View>
           </View>
-        </View>
 
-        <SongMenu
-          song={menu ? current : null}
-          anchor={menu}
-          onClose={() => setMenu(null)}
-        />
-      </View>
-    </OwnBlurTarget>
+          {/* ── Bottom section: the active tile's panel, then the tiles ── */}
+          <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
+            <LinearGradient
+              colors={['#1E1236', colors.background]}
+              style={[StyleSheet.absoluteFill, styles.bottomFill]}
+            />
+            <FadeIn key={tile} style={styles.panel}>
+              {tile === 'controls' && <ControlsPanel song={current} />}
+              {tile === 'lyrics' && (
+                <ComingSoon
+                  icon="message-text-outline"
+                  text="The song's lyrics will scroll here, in time with the music."
+                />
+              )}
+              {tile === 'artist' && (
+                <ComingSoon
+                  icon="account-outline"
+                  text={`About ${current.artist}: a photo, a short bio and their albums.`}
+                />
+              )}
+              {tile === 'bpm' && (
+                <ComingSoon
+                  icon="pulse"
+                  text="The song's tempo in beats per minute, and other songs with the same feel."
+                />
+              )}
+            </FadeIn>
+
+            <View style={styles.tiles}>
+              {TILES.map(item => {
+                const selected = item.key === tile;
+                const tint = selected
+                  ? colors.textPrimary
+                  : colors.textSecondary;
+                return (
+                  <Pressable
+                    key={item.key}
+                    onPress={() => setTile(item.key)}
+                    style={[styles.tile, selected && styles.tileSelected]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                  >
+                    <MaterialCommunityIcons
+                      name={item.icon}
+                      size={26}
+                      color={tint}
+                    />
+                    <Text style={[styles.tileLabel, { color: tint }]}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <SongMenu
+            song={menu ? current : null}
+            anchor={menu}
+            onClose={() => setMenu(null)}
+          />
+        </View>
+      </OwnBlurTarget>
+    </BubbleReveal>
   );
 }
 

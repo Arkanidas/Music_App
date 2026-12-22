@@ -17,6 +17,7 @@ export type Song = {
   // or { uri: 'https://...' } for a URL. null = no image yet.
   coverArt: ImageSourcePropType | null;
   genre?: string; // e.g. 'Synthwave' (Subsonic sends it with each song)
+  playCount?: number; // how often this user played it (Navidrome counts per user)
 };
 
 export type Album = {
