@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { fetchPlaylist, PlaylistWithSongs } from '../api/library';
+import { fetchPlaylist, LIKED_ID, PlaylistWithSongs } from '../api/library';
+import { useFavouritesStore } from '../store/favouritesStore';
 import { usePlaylistStore } from '../store/playlistStore';
 
 type Result = {
@@ -18,7 +19,10 @@ export function usePlaylist(playlistId: string): Result {
     error: false,
   });
 
-  const edit = usePlaylistStore(state => state.edits[playlistId]);
+  // Goes up once the server has saved a change to this playlist.
+  const edits = usePlaylistStore(state => state.revision[playlistId]);
+  const likes = useFavouritesStore(state => state.revision);
+  const revision = playlistId === LIKED_ID ? likes : edits;
 
   useEffect(() => {
     // If the id changes (or the screen closes) before the answer arrives,
@@ -36,13 +40,16 @@ export function usePlaylist(playlistId: string): Result {
         if (!cancelled) setResult({ playlist, loading: false, error: false });
       })
       .catch(() => {
-        if (!cancelled)
-          setResult({ playlist: null, loading: false, error: true });
+        if (cancelled) return;
+        // Re-loading failed: keep showing what we have.
+        setResult(old =>
+          old.playlist ? old : { playlist: null, loading: false, error: true },
+        );
       });
     return () => {
       cancelled = true;
     };
-  }, [playlistId, edit]);
+  }, [playlistId, revision]);
 
   return result;
 }

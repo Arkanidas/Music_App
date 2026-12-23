@@ -2,15 +2,16 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Line } from 'react-native-svg';
 import { BubbleReveal, playlistAnchor } from '../components/BubbleReveal';
-import { CoverImage } from '../components/CoverImage';
 import { PlaylistCover } from '../components/PlaylistCover';
 import { useBubbleClose } from '../hooks/useBubbleClose';
+import { usePillSpace } from '../navigation/GlassTabBar';
 import type { RootStackParamList } from '../navigation/RootStack';
 import {
-  playlistSongIds,
+  isInPlaylist,
   usePlaylists,
   usePlaylistStore,
 } from '../store/playlistStore';
@@ -23,41 +24,55 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AddToPlaylist'>;
 const SIDE = 20;
 
 // Pick the playlists a song should be in, like Spotify's "Add to playlist".
-// It grows out of the button that opened it (the + on the Playlists page, or
-// a song's ⋮) and shrinks back into it.
-//  • Playlists that already have the song start out ticked.
-//  • Tapping a row ticks or unticks it; nothing is saved until "Done".
-//  • ✕ or the back gesture closes the page without saving.
+// From a song's menu it appears at once; from the + on the Playlists page it
+// grows out of the button and shrinks back into it.
+//  • At the top, "Already saved in": the playlists that have the song. Below
+//    a dashed line, all the others.
+//  • A ⊕ adds the song, and turns into a check mark. Tapping a check mark
+//    takes the song out again. Nothing is saved until "Done".
+//  • Cancel or the back gesture closes the page without saving.
 export function AddToPlaylistScreen({ navigation, route }: Props) {
-  const { song } = route.params;
+  const { song, grow } = route.params;
   const insets = useSafeAreaInsets();
-  const { closing, onClosed } = useBubbleClose();
+  const pillSpace = usePillSpace();
+  const { closing, onClosed } = useBubbleClose(grow);
   const showToast = useToastStore(state => state.showToast);
   const allPlaylists = usePlaylists();
 
-  // Liked Songs first, then the most recently changed. Sorted once, when the
+  // The playlists the user may change: Liked Songs first, then the most
+  // recently changed. Sorted once, when the
   // page opens, so rows don't jump around while it closes after saving.
   const [playlists] = useState(() =>
-    [...allPlaylists].sort(
-      (a, b) =>
-        Number(b.pinned) - Number(a.pinned) ||
-        b.changed.localeCompare(a.changed),
-    ),
+    allPlaylists
+      .filter(playlist => playlist.editable)
+      .sort(
+        (a, b) =>
+          Number(b.pinned) - Number(a.pinned) ||
+          b.changed.localeCompare(a.changed),
+      ),
   );
 
   // The playlists that had the song when the page opened…
-  const [before] = useState(() => {
-    const { edits } = usePlaylistStore.getState();
-    return new Set(
-      song
-        ? playlists
-            .filter(p => playlistSongIds(edits, p.id).includes(song.id))
-            .map(p => p.id)
-        : [],
-    );
-  });
+  const [before] = useState(
+    () =>
+      new Set(
+        song
+          ? playlists.filter(p => isInPlaylist(p.id, song.id)).map(p => p.id)
+          : [],
+      ),
+  );
   // …and the ones that are ticked now.
   const [ticked, setTicked] = useState(before);
+
+  // The two parts of the list. They follow how it was when the page opened,
+  // so a row stays where it is when you tap it.
+  const sections = useMemo(
+    () => [
+      { key: 'saved', data: playlists.filter(p => before.has(p.id)) },
+      { key: 'others', data: playlists.filter(p => !before.has(p.id)) },
+    ],
+    [playlists, before],
+  );
 
   const toggle = (id: string) =>
     setTicked(old => {
@@ -87,98 +102,83 @@ export function AddToPlaylistScreen({ navigation, route }: Props) {
     navigation.goBack();
   };
 
-  return (
-    <BubbleReveal closing={closing} onClosed={onClosed} anchor={playlistAnchor}>
-      <View style={[styles.page, { paddingTop: insets.top }]}>
-        <LinearGradient
-          colors={[colors.backgroundTop, colors.background]}
-          locations={[0, 0.6]}
-          style={StyleSheet.absoluteFill}
-        />
+  const page = (
+    <View style={[styles.page, { paddingTop: insets.top }]}>
+      <LinearGradient
+        colors={[colors.backgroundTop, colors.background]}
+        locations={[0, 0.6]}
+        style={StyleSheet.absoluteFill}
+      />
 
-        {/* ── Top bar: ✕ and the title ── */}
-        <View style={styles.topBar}>
+      {/* ── Top bar: Cancel, the title, Done ── */}
+      <View style={styles.topBar}>
+        <View style={styles.topBarSide}>
           <Pressable
             onPress={navigation.goBack}
-            hitSlop={8}
-            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+            hitSlop={12}
+            style={({ pressed }) => pressed && styles.pressed}
             accessibilityRole="button"
-            accessibilityLabel="Close without saving"
           >
-            <MaterialCommunityIcons
-              name="close"
-              size={22}
-              color={colors.textPrimary}
-            />
+            <Text style={styles.cancel}>Cancel</Text>
           </Pressable>
-          <Text style={styles.heading}>Add to playlist</Text>
-          {/* As wide as ✕, so the title is exactly centred. */}
-          <View style={styles.topBarSpace} />
         </View>
-
-        {!song ? (
-          <Text style={styles.empty}>
-            Play a song first, then you can add it to your playlists here.
-          </Text>
-        ) : (
-          <>
-            {/* ── The song being added ── */}
-            <View style={styles.song}>
-              <CoverImage source={song.coverArt} size={52} radius={12} />
-              <View style={styles.rowText}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {song.title}
-                </Text>
-                <Text style={styles.detail} numberOfLines={1}>
-                  {song.artist}
-                </Text>
-              </View>
-            </View>
-
-            {/* ── The playlists ── */}
-            <FlatList
-              data={playlists}
-              keyExtractor={playlist => playlist.id}
-              extraData={ticked} // redraw the rows when the ticks change
-              contentContainerStyle={styles.list}
-              showsVerticalScrollIndicator={false}
-              renderItem={({ item }) => (
-                <PlaylistChoice
-                  playlist={item}
-                  selected={ticked.has(item.id)}
-                  onPress={() => toggle(item.id)}
-                />
-              )}
-            />
-
-            {/* ── Done ── dimmed until something is different. */}
-            <View
-              style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}
+        <Text style={styles.heading}>Add to playlist</Text>
+        {/* Done is dimmed until something is different. */}
+        <View style={[styles.topBarSide, styles.topBarRight]}>
+          {song && (
+            <Pressable
+              onPress={save}
+              disabled={!hasChanges}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !hasChanges }}
+              style={({ pressed }) => pressed && styles.pressed}
             >
-              <Pressable
-                onPress={save}
-                disabled={!hasChanges}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !hasChanges }}
-                style={({ pressed }) => [
-                  styles.done,
-                  !hasChanges && styles.doneOff,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <LinearGradient
-                  colors={[colors.accent, colors.accentDeep]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
-                <Text style={styles.doneText}>Done</Text>
-              </Pressable>
-            </View>
-          </>
-        )}
+              <Text style={[styles.done, !hasChanges && styles.doneOff]}>
+                Done
+              </Text>
+            </Pressable>
+          )}
+        </View>
       </View>
+
+      {!song ? (
+        <Text style={styles.empty}>
+          Play a song first, then you can add it to your playlists here.
+        </Text>
+      ) : (
+        <SectionList
+          sections={sections}
+          keyExtractor={playlist => playlist.id}
+          extraData={ticked} // redraw the rows when the marks change
+          stickySectionHeadersEnabled={false}
+          contentContainerStyle={{ paddingBottom: pillSpace }}
+          showsVerticalScrollIndicator={false}
+          renderSectionHeader={({ section }) =>
+            section.key === 'saved' ? (
+              <Text style={styles.label}>Already saved in</Text>
+            ) : (
+              <DashedLine />
+            )
+          }
+          renderItem={({ item }) => (
+            <PlaylistChoice
+              playlist={item}
+              selected={ticked.has(item.id)}
+              onPress={() => toggle(item.id)}
+            />
+          )}
+        />
+      )}
+    </View>
+  );
+
+  return grow ? (
+    <BubbleReveal closing={closing} onClosed={onClosed} anchor={playlistAnchor}>
+      {page}
     </BubbleReveal>
+  ) : (
+    page
   );
 }
 
@@ -194,7 +194,25 @@ function describe(added: Playlist[], removed: Playlist[]) {
     : { message: `has been ${verb} ${list.length} playlists` };
 }
 
-// One playlist, with a round tick box on the right.
+// The faint line between the two sections. Drawn with SVG, because Android
+// doesn't draw a dashed border on just one side of a view.
+function DashedLine() {
+  return (
+    <Svg height={1} width="100%" style={styles.line}>
+      <Line
+        x1="0"
+        y1="0.5"
+        x2="100%"
+        y2="0.5"
+        stroke="rgba(255, 255, 255, 0.22)"
+        strokeWidth={1}
+        strokeDasharray={[6, 6]}
+      />
+    </Svg>
+  );
+}
+
+// One playlist, with ⊕ on the right, or a check mark once it's chosen.
 function PlaylistChoice({
   playlist,
   selected,
@@ -221,15 +239,11 @@ function PlaylistChoice({
           {playlist.songCount} {playlist.songCount === 1 ? 'song' : 'songs'}
         </Text>
       </View>
-      <View style={[styles.tick, selected && styles.tickOn]}>
-        {selected && (
-          <MaterialCommunityIcons
-            name="check"
-            size={17}
-            color={colors.textPrimary}
-          />
-        )}
-      </View>
+      <MaterialCommunityIcons
+        name={selected ? 'check-circle' : 'plus-circle-outline'}
+        size={28}
+        color={selected ? colors.accent : colors.textSecondary}
+      />
     </Pressable>
   );
 }
@@ -243,21 +257,20 @@ const styles = StyleSheet.create({
     height: 60,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: SIDE,
   },
-  close: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.glass,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
+  // Both sides are equally wide, so the title is exactly centred.
+  topBarSide: {
+    flex: 1,
+    alignItems: 'flex-start',
   },
-  topBarSpace: {
-    width: 40,
+  topBarRight: {
+    alignItems: 'flex-end',
+  },
+  cancel: {
+    color: colors.textSecondary,
+    fontSize: 16,
+    fontWeight: '600',
   },
   heading: {
     color: colors.textPrimary,
@@ -272,26 +285,22 @@ const styles = StyleSheet.create({
     marginTop: 120,
     paddingHorizontal: 40,
   },
-  song: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: SIDE,
+  label: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
     marginTop: 8,
-    marginBottom: 8,
-    padding: 10,
-    borderRadius: 20,
-    backgroundColor: colors.glass,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-  },
-  list: {
+    marginBottom: 6,
     paddingHorizontal: SIDE,
-    paddingBottom: 12,
+  },
+  line: {
+    marginVertical: 12,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 8,
+    paddingHorizontal: SIDE,
   },
   rowText: {
     flex: 1,
@@ -307,39 +316,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
   },
-  tick: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 2,
-    borderColor: colors.textSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tickOn: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accent,
-  },
-  footer: {
-    paddingTop: 12,
-    paddingHorizontal: SIDE,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
   done: {
-    height: 52,
-    borderRadius: 26,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doneOff: {
-    opacity: 0.35,
-  },
-  doneText: {
-    color: colors.textPrimary,
+    color: colors.accentLight,
     fontSize: 16,
     fontWeight: '700',
+  },
+  doneOff: {
+    opacity: 0.4,
   },
   pressed: {
     opacity: 0.6,

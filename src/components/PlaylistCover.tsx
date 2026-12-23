@@ -1,5 +1,6 @@
+import { LIKED_ID } from '../api/library';
 import { findIcon } from '../data/coverOptions';
-import { useCoverStore } from '../store/coverStore';
+import { CustomCover, useCoverStore } from '../store/coverStore';
 import { Playlist } from '../types/music';
 import { CoverPreview } from './CoverPreview';
 
@@ -9,12 +10,17 @@ type Props = {
   radius?: number;
 };
 
+// Liked Songs has no cover on the server: a heart, until the user makes one.
+const LIKED_COVER: CustomCover = { background: '#7C3AED', iconId: '2764' };
+
 // A playlist's cover, wherever it's shown: the custom one from the
 // "Edit cover" page if the user saved one, otherwise the normal cover.
 // Because it reads the cover store, every place using it updates as soon
 // as a new cover is saved.
 export function PlaylistCover({ playlist, size, radius }: Props) {
-  const custom = useCoverStore(state => state.covers[playlist.id]);
+  const saved = useCoverStore(state => state.covers[playlist.id]);
+  const hasOwn = saved?.background || saved?.iconId;
+  const custom = playlist.id === LIKED_ID && !hasOwn ? LIKED_COVER : saved;
   return (
     <CoverPreview
       size={size}

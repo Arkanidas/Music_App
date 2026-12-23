@@ -18,11 +18,13 @@ import type { SearchItem, SearchKind } from '../api/search';
 import { CoverImage } from '../components/CoverImage';
 import { ArtistLink } from '../components/ArtistLink';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
+import { usePlayAlbum } from '../hooks/usePlayAlbum';
 import { useOpenArtist } from '../hooks/useOpenArtist';
 import { useSearch } from '../hooks/useSearch';
 import type { TabParamList } from '../navigation/BottomTabs';
+import { usePillSpace } from '../navigation/GlassTabBar';
 import type { HomeStackParamList } from '../navigation/HomeStack';
-import { usePlayerStore } from '../store/playerStore';
+import { playSong } from '../player/mainQueue';
 import { useRecentSearchesStore } from '../store/recentSearchesStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
@@ -54,6 +56,7 @@ const SIDE = 16;
 // which the chips can narrow down to one kind.
 export function SearchScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const pillSpace = usePillSpace();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const { results, loading } = useSearch(query);
@@ -65,21 +68,23 @@ export function SearchScreen({ navigation }: Props) {
   const addRecent = useRecentSearchesStore(state => state.add);
   const removeRecent = useRecentSearchesStore(state => state.remove);
   const clearRecent = useRecentSearchesStore(state => state.clear);
-  const playList = usePlayerStore(state => state.playList);
+  const playAlbum = usePlayAlbum();
 
   // The song whose ⋮ menu is open, and where its button is.
   const [menu, setMenu] = useState<{ song: Song; anchor: MenuAnchor } | null>(
     null,
   );
 
-  // Tapping a result: remember it, then open it. Songs start playing,
-  // playlists open on the Playlists tab. Artist and album pages don't
-  // exist yet, so those are only remembered for now.
+  // Tapping a result: remember it, then open it. Songs and albums start
+  // playing (albums have no page yet), artists open their page, and
+  // playlists open on the Playlists tab.
   const open = (item: SearchItem) => {
     addRecent(item);
     Keyboard.dismiss();
     if (item.kind === 'song' && item.song) {
-      playList([item.song], `search-${item.song.id}`);
+      playSong(item.song);
+    } else if (item.kind === 'album') {
+      playAlbum(item);
     } else if (item.kind === 'artist') {
       openArtist(item.id);
     } else if (item.kind === 'playlist') {
@@ -162,7 +167,7 @@ export function SearchScreen({ navigation }: Props) {
         <ScrollView
           contentContainerStyle={[
             styles.list,
-            { paddingBottom: insets.bottom + 24 },
+            { paddingBottom: pillSpace + 8 },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag" // scrolling hides the keyboard
@@ -220,7 +225,7 @@ export function SearchScreen({ navigation }: Props) {
             keyExtractor={item => `${item.kind}-${item.id}`}
             contentContainerStyle={[
               styles.list,
-              { paddingBottom: insets.bottom + 24 },
+              { paddingBottom: pillSpace + 8 },
             ]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"

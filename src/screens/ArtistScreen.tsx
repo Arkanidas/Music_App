@@ -8,7 +8,9 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,20 +18,30 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArtistPage, fetchArtistPage, Release } from '../api/artists';
+import {
+  ArtistInfo,
+  ArtistPage,
+  fetchArtistInfo,
+  fetchArtistPage,
+  POPULAR_COUNT,
+  Release,
+  withPlay,
+} from '../api/artists';
 import { CoverImage } from '../components/CoverImage';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
 import { SortMenu, SortOption } from '../components/SortMenu';
+import { playAlbumSongs } from '../player/mainQueue';
+import { usePillSpace } from '../navigation/GlassTabBar';
 import type { RootStackParamList } from '../navigation/RootStack';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { usePlayerStore } from '../store/playerStore';
+import { usePlaysStore } from '../store/playsStore';
 import { useToastStore } from '../store/toastStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
 
 const SIDE = 20;
 const HEADER = 380; // height of the photo at the top
-const POPULAR_COUNT = 5;
 const CARD = 160; // discography cover size
 const ACTIVE = '#E879F9'; // shuffle when it's on
 
@@ -39,6 +51,9 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'album', label: 'Albums' },
   { key: 'single', label: 'Singles & EPs' },
 ];
+
+// Until the photo and bio are there (see fetchArtistInfo).
+const NO_INFO: ArtistInfo = { image: null, bio: '', related: [] };
 
 type MenuAction = 'next' | 'queue' | 'none';
 const MENU_OPTIONS: SortOption<MenuAction>[] = [
@@ -52,7 +67,7 @@ const MENU_OPTIONS: SortOption<MenuAction>[] = [
 //    It scrolls away slower than the page (parallax) and stretches when you
 //    pull down.
 //  • Follow, ⋮ (play next / add all to queue), shuffle and play.
-//  • Popular: the 5 songs you played most, and "See all" for every song.
+//  • Popular: the 6 songs you played most, and "See all" for every song.
 //  • Discography: albums and singles, with filter chips. Tap one to play it.
 //  • About: a second photo, the bio and genres.
 //  • Also on your Pi: similar artists that are in your library.
@@ -60,8 +75,12 @@ export function ArtistScreen() {
   const navigation = useNavigation();
   const { params } = useRoute<RouteProp<RootStackParamList, 'Artist'>>();
   const insets = useSafeAreaInsets();
+  const pillSpace = usePillSpace();
 
   const [page, setPage] = useState<ArtistPage | null>(null);
+  const [info, setInfo] = useState<ArtistInfo>(NO_INFO);
+  // Why there's nothing to show, or null while loading.
+  const [problem, setProblem] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [songMenu, setSongMenu] = useState<{
@@ -87,13 +106,36 @@ export function ArtistScreen() {
   // one if the page is left before it arrives.
   useEffect(() => {
     let cancelled = false;
-    fetchArtistPage(params.artistId).then(result => {
-      if (!cancelled) setPage(result);
-    });
+    fetchArtistPage(params.artistId)
+      .then(result => {
+        if (cancelled) return;
+        setPage(result);
+        if (!result) setProblem("This artist couldn't be found.");
+      })
+      .catch(
+        () =>
+          !cancelled &&
+          setProblem("Can't reach the Pi. Check your connection."),
+      );
+    // The photo and bio come from the internet and may take longer (or not
+    // come at all), so the page doesn't wait for them.
+    fetchArtistInfo(params.artistId)
+      .then(result => !cancelled && setInfo(result))
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [params.artistId]);
+
+  // A song was counted as played while this page is open: count along, so
+  // Popular is always in the right order.
+  useEffect(
+    () =>
+      usePlaysStore.subscribe(({ last }) => {
+        if (last) setPage(shown => shown && withPlay(shown, last.songId));
+      }),
+    [],
+  );
 
   const back = (
     <Pressable
@@ -112,7 +154,16 @@ export function ArtistScreen() {
   );
 
   if (!page) {
-    return <View style={styles.screen}>{back}</View>;
+    return (
+      <View style={[styles.screen, styles.center]}>
+        {problem ? (
+          <Text style={styles.bio}>{problem}</Text>
+        ) : (
+          <ActivityIndicator color={colors.accentLight} />
+        )}
+        {back}
+      </View>
+    );
   }
 
   const { artist, songs, popular, releases } = page;
@@ -170,7 +221,7 @@ export function ArtistScreen() {
           { useNativeDriver: true },
         )}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ paddingBottom: pillSpace + 24 }}
       >
         {/* ── Photo with the name ── */}
         <View style={styles.header}>
@@ -180,7 +231,7 @@ export function ArtistScreen() {
               { transform: [{ translateY: photoMove }, { scale: photoScale }] },
             ]}
           >
-            <ArtistPhoto name={artist.name} image={page.image} />
+            <ArtistPhoto name={artist.name} image={info.image} />
           </Animated.View>
           {/* Fades the photo into the page at the bottom. */}
           <LinearGradient
@@ -270,7 +321,8 @@ export function ArtistScreen() {
             rank={i + 1}
             song={song}
             isCurrent={current?.id === song.id}
-            onPress={() => playList(shownSongs, artistSource, i)}
+            // Then the ones below it, then everything else by them.
+            onPress={() => playList([...shownSongs, ...songs], artistSource, i)}
             onMore={anchor => setSongMenu({ song, anchor })}
           />
         ))}
@@ -317,21 +369,21 @@ export function ArtistScreen() {
             <ReleaseCard
               key={release.id}
               release={release}
-              onPress={() => playList(release.songs, release.id)}
+              onPress={() => playAlbumSongs(release.songs, release.id)}
             />
           ))}
         </ScrollView>
 
         {/* ── About ── */}
-        {page.bio !== '' && (
+        {info.bio !== '' && (
           <>
             <Text style={styles.section}>About</Text>
             <View style={styles.about}>
               <View style={styles.aboutPhoto}>
-                <ArtistPhoto name={artist.name} image={page.image} second />
+                <ArtistPhoto name={artist.name} image={info.image} second />
               </View>
               <View style={styles.aboutBody}>
-                <Text style={styles.bio}>{page.bio}</Text>
+                <Text style={styles.bio}>{info.bio}</Text>
                 <View style={styles.genres}>
                   {page.genres.map(genre => (
                     <View key={genre} style={styles.genre}>
@@ -345,7 +397,7 @@ export function ArtistScreen() {
         )}
 
         {/* ── Also on your Pi ── */}
-        {page.related.length > 0 && (
+        {info.related.length > 0 && (
           <>
             <Text style={styles.section}>Also on your Pi</Text>
             <ScrollView
@@ -353,7 +405,7 @@ export function ArtistScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.related}
             >
-              {page.related.map(other => (
+              {info.related.map(other => (
                 <Pressable
                   key={other.id}
                   onPress={() =>
@@ -368,7 +420,7 @@ export function ArtistScreen() {
                   accessibilityRole="button"
                 >
                   <View style={styles.relatedPhoto}>
-                    <ArtistPhoto name={other.name} image={other.image} />
+                    <ArtistPhoto name={other.name} image={null} />
                   </View>
                   <Text style={styles.relatedName} numberOfLines={2}>
                     {other.name}
@@ -428,11 +480,11 @@ function ArtistPhoto({
   second = false,
 }: {
   name: string;
-  image: ArtistPage['image'];
+  image: string | null; // its address
   second?: boolean; // the About photo: the same colours, the other way round
 }) {
   if (image) {
-    return <Animated.Image source={image} style={StyleSheet.absoluteFill} />;
+    return <Image source={{ uri: image }} style={StyleSheet.absoluteFill} />;
   }
   const hash = [...name].reduce((s, c) => s + c.charCodeAt(0), 0);
   const [light, dark] = PHOTO_COLORS[hash % PHOTO_COLORS.length];
@@ -533,6 +585,10 @@ function ReleaseCard({
 }
 
 const styles = StyleSheet.create({
+  center: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.background,

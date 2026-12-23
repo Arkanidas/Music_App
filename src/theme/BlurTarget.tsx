@@ -84,10 +84,19 @@ export function BlurTargetScreen({
   );
 }
 
-// For a full-screen page outside the tabs (the player): makes the page
-// blurrable by its own popups, like the song menu, without a background.
-export function OwnBlurTarget({ children }: { children: ReactNode }) {
-  const ref = useRef<ComponentRef<typeof View>>(null);
+// Makes its children blurrable by their own popups, like the song menu,
+// without adding a background. App.tsx wraps all the pages in one, so popups
+// work on every page. It passes its own `targetRef`, because the Now Playing
+// pill, which sits outside the pages, blurs them too.
+export function OwnBlurTarget({
+  children,
+  targetRef,
+}: {
+  children: ReactNode;
+  targetRef?: BlurTargetRef;
+}) {
+  const ownRef = useRef<ComponentRef<typeof View>>(null);
+  const ref = targetRef ?? ownRef;
   return (
     <BlurTargetView ref={ref} style={styles.fill}>
       <OwnBlurTargetContext.Provider value={ref}>

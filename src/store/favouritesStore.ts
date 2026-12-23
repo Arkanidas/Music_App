@@ -2,15 +2,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { setArtistStarred, setSongStarred } from '../api/favourites';
+import { fetchStarred } from '../api/library';
 
-// Which songs the user marked with ♥, and which artists they follow. Saved on the phone, and sent to the
-// server so the hearts are the same on every device (see api/favourites.ts).
+// Which songs the user marked with ♥, and which artists they follow. The Pi
+// has the real list, so the hearts are the same on every device; a copy is
+// saved on the phone.
 type FavouritesState = {
   songIds: Record<string, true>; // an object, so checking one id is quick
   toggleFavourite: (songId: string) => void;
   artistIds: Record<string, true>; // the artists the user follows
   toggleFollow: (artistId: string) => void;
+  load: () => Promise<void>; // gets both lists from the Pi
+  // Goes up when the server has saved a ♥, so an open Liked Songs page
+  // re-loads.
+  revision: number;
 };
+
+const toRecord = (ids: string[]) =>
+  Object.fromEntries(ids.map(id => [id, true as const]));
 
 export const useFavouritesStore = create<FavouritesState>()(
   persist(
@@ -27,7 +36,9 @@ export const useFavouritesStore = create<FavouritesState>()(
             return { songIds };
           });
         apply(starred);
-        setSongStarred(songId, starred).catch(() => apply(!starred));
+        setSongStarred(songId, starred)
+          .then(() => set(state => ({ revision: state.revision + 1 })))
+          .catch(() => apply(!starred));
       },
 
       artistIds: {},
@@ -44,10 +55,20 @@ export const useFavouritesStore = create<FavouritesState>()(
         apply(following);
         setArtistStarred(artistId, following).catch(() => apply(!following));
       },
+
+      revision: 0,
+      load: async () => {
+        const { songs, artistIds } = await fetchStarred();
+        set({
+          songIds: toRecord(songs.map(song => song.id)),
+          artistIds: toRecord(artistIds),
+        });
+      },
     }),
     {
       name: 'favourites',
       storage: createJSONStorage(() => AsyncStorage),
+      partialize: ({ songIds, artistIds }) => ({ songIds, artistIds }),
     },
   ),
 );

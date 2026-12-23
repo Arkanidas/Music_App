@@ -25,6 +25,7 @@ import {
   IconTab,
 } from '../data/coverOptions';
 import { usePlaylist } from '../hooks/usePlaylist';
+import { usePillSpace } from '../navigation/GlassTabBar';
 import type { PlaylistsStackParamList } from '../navigation/PlaylistsStack';
 import { useCoverStore } from '../store/coverStore';
 import { colors } from '../theme/colors';
@@ -51,6 +52,7 @@ const PANEL_PADDING = 14; // space inside the panel
 export function EditCoverScreen({ route, navigation }: Props) {
   const { playlistId } = route.params;
   const insets = useSafeAreaInsets();
+  const pillSpace = usePillSpace();
   const { width } = useWindowDimensions();
   const { playlist } = usePlaylist(playlistId);
 
@@ -136,9 +138,7 @@ export function EditCoverScreen({ route, navigation }: Props) {
       </View>
 
       {/* ── The options panel: same container for both tabs ── */}
-      <View
-        style={[styles.panel, { marginBottom: insets.bottom + PANEL_MARGIN }]}
-      >
+      <View style={[styles.panel, { marginBottom: pillSpace }]}>
         {tab === 'background' ? (
           // Colours: the whole picker scrolls if it doesn't fit.
           <ScrollView

@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { CoverIcon } from '../data/coverOptions';
 import { shiftHex } from '../utils/color';
 import { colors } from '../theme/colors';
@@ -11,7 +11,7 @@ type Props = {
   background: string | null; // hex colour, e.g. "#7A25D0"
   icon: CoverIcon | null;
   // Shown while nothing has been picked yet: the playlist's current cover.
-  fallback: ImageSourcePropType | null;
+  fallback: string | null;
 };
 
 // A playlist cover built from a background colour and an icon.

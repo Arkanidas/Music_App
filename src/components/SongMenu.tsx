@@ -9,6 +9,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,6 +38,9 @@ type Props = {
   song: Song | null; // the song the menu is for; null = closed
   anchor: MenuAnchor | null;
   onClose: () => void;
+  // Adds "Don't recommend this". Only Home shows recommendations, so only
+  // Home's menu has it.
+  canHide?: boolean;
 };
 
 const MENU_WIDTH = 250;
@@ -45,7 +49,7 @@ const EDGE = 12; // the menu never gets closer than this to the screen edge
 
 // The options menu for one song: a header with the song, then the actions.
 // It opens beside the ⋯ button that was tapped, over a blurred, dimmed screen.
-export function SongMenu({ song, anchor, onClose }: Props) {
+export function SongMenu({ song, anchor, onClose, canHide = false }: Props) {
   const playNext = usePlayerStore(state => state.playNext);
   const addToQueue = usePlayerStore(state => state.addToQueue);
   const showToast = useToastStore(state => state.showToast);
@@ -59,8 +63,11 @@ export function SongMenu({ song, anchor, onClose }: Props) {
   const [shown, setShown] = useState<{ song: Song; anchor: MenuAnchor } | null>(
     null,
   );
-  // Size of the whole screen area, measured once the Modal is laid out.
-  const [screen, setScreen] = useState({ width: 0, height: 0 });
+  // Size of the whole screen. Taken from the app's window and not measured
+  // inside the Modal: Android first lays a Modal out with a guessed height
+  // (too short) and corrects it a moment later, which made the menu flash in
+  // the wrong place before jumping to the right one.
+  const screen = useWindowDimensions();
   const progress = useRef(new Animated.Value(0)).current;
   const isOpen = song !== null && anchor !== null;
 
@@ -114,12 +121,12 @@ export function SongMenu({ song, anchor, onClose }: Props) {
         });
       }),
     },
-    // Opens the page for picking playlists, growing out of the ⋮ button.
+    // Opens the page for picking playlists.
     {
       label: 'Add to playlist',
       icon: 'plus-box-multiple-outline',
       onPress: run(() => {
-        const open = () => addToPlaylist(shown.song, shown.anchor);
+        const open = () => addToPlaylist(shown.song);
         // iOS can't open a page over the app while this menu (a Modal) is
         // still closing, so there it waits until the menu is gone.
         if (Platform.OS === 'ios') setTimeout(open, 200);
@@ -164,11 +171,8 @@ export function SongMenu({ song, anchor, onClose }: Props) {
       onRequestClose={onClose} // Android back button
     >
       <View
-        style={styles.root}
-        onLayout={e => {
-          const { width, height } = e.nativeEvent.layout;
-          setScreen({ width, height });
-        }}
+        // A fixed size, so the Modal's own guess doesn't matter.
+        style={{ width: screen.width, height: screen.height }}
       >
         {/* Backdrop: blur + dark tint. Tapping it closes the menu. */}
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
@@ -187,56 +191,58 @@ export function SongMenu({ song, anchor, onClose }: Props) {
           accessibilityLabel="Close menu"
         />
 
-        {screen.height > 0 && (
-          <Animated.View
-            style={[
-              styles.menu,
-              position,
-              { opacity: progress, transform: [{ scale }] },
-            ]}
-          >
-            <LinearGradient
-              colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0)']}
-              style={styles.highlight}
-              pointerEvents="none"
-            />
+        <Animated.View
+          style={[
+            styles.menu,
+            position,
+            { opacity: progress, transform: [{ scale }] },
+          ]}
+        >
+          <LinearGradient
+            colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0)']}
+            style={styles.highlight}
+            pointerEvents="none"
+          />
 
-            {/* Which song this menu is for. */}
-            <View style={styles.header}>
-              <CoverImage source={shown.song.coverArt} size={40} radius={8} />
-              <View style={styles.headerText}>
-                <Text style={styles.headerTitle} numberOfLines={1}>
-                  {shown.song.title}
-                </Text>
-                <ArtistLink
-                  artistId={shown.song.artistId}
-                  name={shown.song.artist}
-                  style={styles.headerArtist}
-                  numberOfLines={1}
-                  onOpen={onClose}
-                />
-              </View>
-            </View>
-            <View style={styles.divider} />
-
-            <View style={styles.list}>
-              {items.map(item => (
-                <MenuItem key={item.label} {...item} />
-              ))}
-            </View>
-            <View style={styles.divider} />
-
-            {/* Set apart at the bottom, in red, because it removes something. */}
-            <View style={styles.list}>
-              <MenuItem
-                label="Don't recommend this"
-                icon="cancel"
-                danger
-                onPress={run(() => dontRecommend(shown.song.id))}
+          {/* Which song this menu is for. */}
+          <View style={styles.header}>
+            <CoverImage source={shown.song.coverArt} size={40} radius={8} />
+            <View style={styles.headerText}>
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                {shown.song.title}
+              </Text>
+              <ArtistLink
+                artistId={shown.song.artistId}
+                name={shown.song.artist}
+                style={styles.headerArtist}
+                numberOfLines={1}
+                onOpen={onClose}
               />
             </View>
-          </Animated.View>
-        )}
+          </View>
+          <View style={styles.divider} />
+
+          <View style={styles.list}>
+            {items.map(item => (
+              <MenuItem key={item.label} {...item} />
+            ))}
+          </View>
+
+          {/* Set apart at the bottom, in red, because it removes something. */}
+          {canHide && (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.list}>
+                <MenuItem
+                  label="Don't recommend this"
+                  icon="cancel"
+                  danger
+                  onPress={run(() => dontRecommend(shown.song.id))}
+                />
+              </View>
+            </>
+          )}
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -272,9 +278,6 @@ function MenuItem({
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
   dim: {
     backgroundColor: 'rgba(6, 3, 12, 0.45)',
   },

@@ -2,7 +2,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import { AddToPlaylistScreen } from '../screens/AddToPlaylistScreen';
 import { ArtistScreen } from '../screens/ArtistScreen';
+import { LoginScreen } from '../screens/LoginScreen';
 import { PlayerScreen } from '../screens/PlayerScreen';
+import { useServerStore } from '../store/serverStore';
 import { Song } from '../types/music';
 import { BottomTabs } from './BottomTabs';
 import type { TabParamList } from './BottomTabs';
@@ -10,17 +12,31 @@ import type { TabParamList } from './BottomTabs';
 // The app's top level: all the tabs, the full player, which bursts out of
 // the Now Playing pill over them (covering the tab bar), and artist pages.
 export type RootStackParamList = {
+  Login: undefined;
   Tabs: NavigatorScreenParams<TabParamList> | undefined;
   Player: undefined;
   // An artist's page, opened from any artist name (see useOpenArtist).
   Artist: { artistId: string };
   // Pick playlists for a song (see useAddToPlaylist). null = nothing playing.
-  AddToPlaylist: { song: Song | null };
+  // grow: whether it grows out of the button like a bubble (the + does).
+  AddToPlaylist: { song: Song | null; grow: boolean };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootStack() {
+  const isLoggedIn = useServerStore(state => state.server !== null);
+
+  // Not logged in: the login page is the only page there is. As soon as
+  // that changes, React Navigation swaps it for the app (and back).
+  if (!isLoggedIn) {
+    return (
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Login" component={LoginScreen} />
+      </Stack.Navigator>
+    );
+  }
+
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="Tabs" component={BottomTabs} />
@@ -40,11 +56,15 @@ export function RootStack() {
         component={ArtistScreen}
         options={{ animation: 'slide_from_right' }}
       />
-      {/* Animates itself like the player, out of the + or ⋮ button. */}
+      {/* From a song's menu: the same quick fade as the search page.
+          From the +: it animates itself, like the player. */}
       <Stack.Screen
         name="AddToPlaylist"
         component={AddToPlaylistScreen}
-        options={{ presentation: 'transparentModal', animation: 'none' }}
+        options={({ route }) => ({
+          presentation: 'transparentModal',
+          animation: route.params.grow ? 'none' : 'fade',
+        })}
       />
     </Stack.Navigator>
   );

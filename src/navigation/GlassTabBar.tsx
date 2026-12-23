@@ -14,28 +14,34 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
-import { NowPlayingPill, PILL_HEIGHT } from '../components/NowPlayingPill';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { PILL_HEIGHT } from '../components/NowPlayingPill';
 import { usePlayerStore } from '../store/playerStore';
-import type { RootStackParamList } from './RootStack';
+import { PAGES_WITHOUT_TAB_BAR } from './openPage';
 import { useBlurTarget } from '../theme/BlurTarget';
 import { colors } from '../theme/colors';
 
-const BAR_HEIGHT = 68;
-const SIDE_MARGIN = 12; // gap between the pill and the screen edges
-const BOTTOM_GAP = 8; // gap between the pill and the bottom safe area
+export const BAR_HEIGHT = 68;
+export const SIDE_MARGIN = 12; // gap between the pill and the screen edges
+export const BOTTOM_GAP = 8; // gap between the pill and the bottom safe area
 const INNER_PADDING = 6; // gap between the pill's edge and the bubble
-const PLAYER_GAP = 10; // gap between the Now Playing pill and the tab bar
+export const PLAYER_GAP = 10; // gap between the Now Playing pill and the tab bar
 
 // How much space screens must leave at the bottom so their last item
 // isn't hidden behind the floating tab bar, and the Now Playing pill above
-// it when a song is loaded. The Queue page has no pill (it has the
-// turntable), so it passes { withPlayer: false }.
-export function useTabBarSpace({ withPlayer = true } = {}) {
+// it when a song is loaded.
+export function useTabBarSpace() {
   const insets = useSafeAreaInsets();
   const hasPlayer = usePlayerStore(state => state.current !== null);
-  const playerSpace = withPlayer && hasPlayer ? PILL_HEIGHT + PLAYER_GAP : 0;
+  const playerSpace = hasPlayer ? PILL_HEIGHT + PLAYER_GAP : 0;
   return insets.bottom + BOTTOM_GAP + BAR_HEIGHT + 16 + playerSpace;
+}
+
+// The same for pages without the tab bar (search, an artist, …), where the
+// pill sits at the very bottom. Every new full-screen page should use this.
+export function usePillSpace() {
+  const insets = useSafeAreaInsets();
+  const hasPlayer = usePlayerStore(state => state.current !== null);
+  return insets.bottom + 16 + (hasPlayer ? BOTTOM_GAP + PILL_HEIGHT : 0);
 }
 
 // A soft purple glow under the pill, drawn as an ellipse that fades out.
@@ -63,9 +69,6 @@ function Glow({ width }: { width: number }) {
 // The floating glass pill that replaces the default tab bar.
 // React Navigation calls it with the current `state` (which tab is open),
 // `descriptors` (each tab's options) and `navigation` (to switch tabs).
-// Pages that cover the whole screen, so the tab bar is hidden on them.
-const PAGES_WITHOUT_TAB_BAR = ['EditCover', 'Search'];
-
 export function GlassTabBar({
   state,
   descriptors,
@@ -84,11 +87,6 @@ export function GlassTabBar({
   const bubbleX = useRef(new Animated.Value(0)).current;
   const bubbleStretch = useRef(new Animated.Value(1)).current;
   const hasPlacedBubble = useRef(false);
-
-  // The Now Playing pill above the bar.
-  const hasSong = usePlayerStore(p => p.current !== null);
-  // Not on the Queue page: that page is the player, with its turntable.
-  const showPlayer = hasSong && state.routes[state.index].name !== 'Queue';
 
   useEffect(() => {
     if (barWidth === 0) {
@@ -146,20 +144,6 @@ export function GlassTabBar({
       // "box-none": the wrapper itself ignores taps, its children don't.
       pointerEvents="box-none"
     >
-      {showPlayer && (
-        <View style={styles.player}>
-          <NowPlayingPill
-            // The full player lives one level up, over the tabs.
-            onOpenPlayer={() =>
-              navigation
-                .getParent<NativeStackNavigationProp<RootStackParamList>>()
-                ?.navigate('Player')
-            }
-            blurTarget={blurTarget}
-          />
-        </View>
-      )}
-
       {/* The tab bar and its glow. */}
       <View>
         {barWidth > 0 && <Glow width={barWidth} />}
@@ -255,9 +239,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: SIDE_MARGIN,
     right: SIDE_MARGIN,
-  },
-  player: {
-    marginBottom: PLAYER_GAP,
   },
   glow: {
     position: 'absolute',

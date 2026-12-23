@@ -1,20 +1,26 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import { coverUrl } from '../api/subsonic';
 import { colors } from '../theme/colors';
 
 type Props = {
-  source: ImageSourcePropType | null;
+  source: string | null; // the cover's id on the server, e.g. song.coverArt
   size: number; // width and height in pixels (covers are always square)
   radius?: number; // corner rounding
 };
 
-// An album cover. If there is no image yet, it shows a grey square
-// with a music note instead, so layouts never break.
-// Used by SongRow (small covers) and SongCard (big covers).
+// An album cover, loaded from the Pi in the size it's drawn. Without a cover,
+// or if it can't be loaded, it shows a grey square with a music note
+// instead, so layouts never break.
 export function CoverImage({ source, size, radius = 6 }: Props) {
   const box = { width: size, height: size, borderRadius: radius };
 
-  if (!source) {
+  // The id of a cover that failed to load.
+  const [failed, setFailed] = useState<string | null>(null);
+  const uri = source && source !== failed ? coverUrl(source, size) : null;
+
+  if (!uri) {
     return (
       <View style={[box, styles.fallback]}>
         <MaterialCommunityIcons
@@ -26,10 +32,19 @@ export function CoverImage({ source, size, radius = 6 }: Props) {
     );
   }
 
-  return <Image source={source} style={box} />;
+  return (
+    <Image
+      source={{ uri }}
+      style={[box, styles.loading]}
+      onError={() => setFailed(source)}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
+  loading: {
+    backgroundColor: colors.glass, // seen until the picture is there
+  },
   fallback: {
     backgroundColor: colors.glass, // see-through, so the aurora shows
     borderWidth: 1,

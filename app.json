@@ -2,6 +2,8 @@
   "name": "MusikApp",
   "displayName": "MusikApp",
   "plugins": [
-    "expo-font"
+    "expo-font",
+    ["expo-audio", { "recordAudioAndroid": false }],
+    "expo-secure-store"
   ]
 }

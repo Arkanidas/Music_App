@@ -5,6 +5,7 @@ import { CardItem, MediaCard } from './MediaCard';
 
 type Props = {
   items: CardItem[];
+  onPress: (item: CardItem, index: number) => void;
 };
 
 const COLUMNS = 2;
@@ -12,7 +13,7 @@ const SIDE_PADDING = 16;
 const GAP = 16; // space between the two columns
 
 // A full-page 2-column grid of cards. Used by the "See all" pages.
-export function CardGrid({ items }: Props) {
+export function CardGrid({ items, onPress }: Props) {
   const { width } = useWindowDimensions();
   // The page's header floats over the content, and so does the tab bar.
   // These give how much space to leave at the top and bottom.
@@ -33,8 +34,13 @@ export function CardGrid({ items }: Props) {
         styles.content,
         { paddingTop: headerHeight + 8, paddingBottom: tabBarSpace },
       ]}
-      renderItem={({ item }) => (
-        <MediaCard item={item} width={cardWidth} linkArtist />
+      renderItem={({ item, index }) => (
+        <MediaCard
+          item={item}
+          width={cardWidth}
+          onPress={() => onPress(item, index)}
+          linkArtist
+        />
       )}
     />
   );

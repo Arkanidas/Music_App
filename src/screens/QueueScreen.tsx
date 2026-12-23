@@ -11,16 +11,16 @@ import { QueueList } from '../components/QueueList';
 import { ArtistLink } from '../components/ArtistLink';
 import { Turntable } from '../components/Turntable';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
-import { usePlayerStore } from '../store/playerStore';
+import { isInQueue, usePlayerStore } from '../store/playerStore';
 import { colors } from '../theme/colors';
 import { formatTotalTime } from '../utils/format';
 
-// The Queue tab: a turntable playing the current song at the top,
-// and the list of songs up next in a rounded sheet below.
+// The Queue tab: a turntable with your queue's play button at the top, and
+// the songs in your queue in a rounded sheet below. Music picked on another
+// page isn't part of the queue; the Now Playing pill shows that.
 export function QueueScreen() {
   const insets = useSafeAreaInsets();
-  // No Now Playing pill on this page, so only the tab bar needs space.
-  const tabBarSpace = useTabBarSpace({ withPlayer: false });
+  const tabBarSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
 
   // Read from the shared player store. Each line subscribes to one piece,
@@ -28,49 +28,71 @@ export function QueueScreen() {
   const current = usePlayerStore(state => state.current);
   const queue = usePlayerStore(state => state.queue);
   const isPlaying = usePlayerStore(state => state.isPlaying);
+  const inQueue = usePlayerStore(isInQueue);
+  const nextIndex = usePlayerStore(state => state.nextIndex);
   const togglePlay = usePlayerStore(state => state.togglePlay);
+  const startQueue = usePlayerStore(state => state.startQueue);
   const clearQueue = usePlayerStore(state => state.clearQueue);
   const moveInQueue = usePlayerStore(state => state.moveInQueue);
+  const removeFromQueue = usePlayerStore(state => state.removeFromQueue);
 
   // The record takes 62% of the screen width, but never more than 280 px.
   const recordSize = Math.min(width * 0.62, 280);
 
-  // Total length of everything still to come.
-  const secondsLeft = queue.reduce((sum, song) => sum + song.duration, 0);
+  // While something from outside the queue plays, this page shows the song the
+  // play button would start: the top one. With an empty queue there's nothing
+  // to start, so it's about the current song then.
+  const showsCurrent = inQueue || queue.length === 0;
+  const song = showsCurrent ? current : queue[0];
+  const playing = showsCurrent && isPlaying;
+  // Pause while it plays. Play always starts the queue from the top; to
+  // carry on where you paused, there's the Now Playing pill.
+  const onPlay = () =>
+    playing || queue.length === 0 ? togglePlay() : startQueue();
+
+  // How long the queue still plays: everything after the current song, or all
+  // of it when it isn't playing.
+  const seconds = queue
+    .slice(inQueue ? nextIndex : 0)
+    .reduce((sum, { duration }) => sum + duration, 0);
   const songsText = `${queue.length} ${queue.length === 1 ? 'song' : 'songs'}`;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 20 }]}>
-      {/* Turntable, centred. It's only a picture: play/pause is the button below. */}
+      {/* Turntable, centred, with the song's album cover as the label. It's only a picture: play/pause is the button below. */}
       <View style={styles.turntable}>
-        <Turntable size={recordSize} isPlaying={isPlaying} />
+        <Turntable
+          size={recordSize}
+          isPlaying={playing}
+          cover={song?.coverArt ?? null}
+        />
       </View>
 
-      {/* What's playing, with a play/pause button on the right. */}
-      {current && (
+      {/* The song, with the queue's play button on the right. */}
+      {song && (
         <View style={styles.nowPlaying}>
           <View style={styles.nowPlayingText}>
             <Text style={styles.songTitle} numberOfLines={1}>
-              {current.title}
+              {song.title}
             </Text>
             <ArtistLink
-              artistId={current.artistId}
-              name={current.artist}
+              artistId={song.artistId}
+              name={song.artist}
               style={styles.songArtist}
               numberOfLines={1}
             />
           </View>
           <Pressable
-            onPress={togglePlay}
+            onPress={onPlay}
             accessibilityRole="button"
-            accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+            accessibilityLabel={playing ? 'Pause' : 'Play the queue'}
             style={({ pressed }) => [
               styles.playButton,
               pressed && styles.pressed,
             ]}
           >
             <MaterialCommunityIcons
-              name={isPlaying ? 'pause' : 'play'}
+              name={playing ? 'pause' : 'play'}
               size={28}
               color={colors.textPrimary}
             />
@@ -85,8 +107,10 @@ export function QueueScreen() {
             <Text style={styles.sheetTitle}>Queue</Text>
             <Text style={styles.sheetSubtitle}>
               {queue.length > 0
-                ? `${songsText} · ${formatTotalTime(secondsLeft)} left`
-                : 'Nothing up next'}
+                ? `${songsText} · ${formatTotalTime(seconds)}${
+                    inQueue ? ' left' : ''
+                  }`
+                : 'No songs yet'}
             </Text>
           </View>
           {queue.length > 0 && (
@@ -100,10 +124,15 @@ export function QueueScreen() {
           )}
         </View>
 
-        {/* Hold the dots on a row for half a second, then drag to reorder. */}
+        {/* Hold the dots on a row for half a second, then drag to reorder.
+            Tap a row to play the queue from there.
+            Swipe a row to the right to remove it. */}
         <QueueList
           songs={queue}
+          currentId={inQueue ? current?.id : undefined}
+          onPlay={startQueue}
           onMove={moveInQueue}
+          onRemove={removeFromQueue}
           bottomInset={tabBarSpace}
           ListEmptyComponent={
             <Text style={styles.empty}>

@@ -1,29 +1,45 @@
 import { create } from 'zustand';
-import { getMockQueue } from '../data/mockLibrary';
 import { Song } from '../types/music';
+import { shuffled } from '../utils/shuffle';
 
 // The player's state, shared by every screen that needs it (the Queue page
-// now, the "Now playing" pill later). Zustand is a small state library:
+// and the "Now playing" pill). Zustand is a small state library:
 // `create` makes a hook, and any component calling it re-renders when the
 // part of the state it reads changes.
 //
-// For now nothing actually plays. Later these actions will also tell
-// react-native-track-player what to do.
+// There are two lists of songs, and the music comes from one of them:
+//
+//  • Your queue: the songs you put on the Queue page. It starts at the top
+//    with the play button there. Songs stay in it after they've played, so
+//    it can always be started again.
+//  • The main queue: what follows a song, album or playlist you picked
+//    anywhere else. It isn't shown on the Queue page.
+//
+// Picking a song somewhere else leaves your queue (which stays as it is);
+// the play button on the Queue page goes back into it.
+//
+// This store only says what *should* be playing. player/audioEngine.ts
+// watches it and makes the phone's audio player follow.
 // Repeat: off, the whole queue again from the start, or the same song.
 export type RepeatMode = 'off' | 'all' | 'one';
 
 type PlayerState = {
   current: Song | null; // the song on the turntable
-  queue: Song[]; // songs up next, in order
+  queue: Song[]; // your queue: every song in it, also the played ones
+  // The place in your queue that plays after the current song. Only counts
+  // while the music comes from your queue (see isInQueue).
+  nextIndex: number;
+  upNext: Song[]; // the main queue: the songs still to come, in order
   isPlaying: boolean;
-  // Where the music is playing from (a playlist id), or null. The playlist
+  // Where the music is playing from: QUEUE_ID, a playlist id, …, or null. The playlist
   // page uses it to show a pause button only on the playlist that's playing.
   sourceId: string | null;
   // Shuffle stays on or off until it's tapped again, on every page.
   shuffle: boolean;
   repeat: RepeatMode;
   position: number; // seconds into the current song
-  history: Song[]; // songs played before the current one, oldest first
+  // Main queue: the songs played before the current one, oldest first.
+  history: Song[];
 
   togglePlay: () => void;
   toggleShuffle: () => void;
@@ -32,13 +48,19 @@ type PlayerState = {
   finishSong: () => void;
   // Start playing a list of songs (a playlist), from `startIndex` if given.
   playList: (songs: Song[], sourceId: string, startIndex?: number) => void;
-  playNext: (song: Song) => void; // put a song first in the queue
-  addToQueue: (song: Song) => void; // put a song last in the queue
+  // Plays your queue, from the top or from the given song.
+  startQueue: (songId?: string) => void;
+  // Adds songs to the end of the main queue, unless something else than
+  // `sourceId` was started in the meantime.
+  addUpNext: (songs: Song[], sourceId: string) => void;
+  playNext: (song: Song) => void; // play a song right after the current one
+  addToQueue: (song: Song) => void; // put a song last in your queue
   removeFromQueue: (songId: string) => void;
   clearQueue: () => void;
-  moveInQueue: (from: number, to: number) => void; // for drag-to-reorder later
-  skipNext: () => void; // the next song in the queue
+  moveInQueue: (from: number, to: number) => void; // drag to reorder
+  skipNext: () => void; // the next song in whichever list is playing
   skipPrevious: () => void; // back to the start, or the song before
+  stepBack: () => void; // always the song before
   setPosition: (seconds: number) => void;
 };
 
@@ -46,13 +68,19 @@ type PlayerState = {
 // going back a song (like Spotify and most players).
 const RESTART_AFTER_SECONDS = 3;
 
-// Placeholder: start with the first mock song playing and the rest queued.
-const [firstSong, ...upNext] = getMockQueue();
+// The sourceId of your own queue.
+export const QUEUE_ID = 'queue';
+
+// Is the music coming from your queue (and not from the main queue)?
+export const isInQueue = (state: { sourceId: string | null }) =>
+  state.sourceId === QUEUE_ID;
 
 export const usePlayerStore = create<PlayerState>()((set, get) => ({
-  current: firstSong ?? null,
-  queue: upNext,
-  isPlaying: true,
+  current: null,
+  queue: [],
+  nextIndex: 0,
+  upNext: [],
+  isPlaying: false,
   sourceId: null,
   shuffle: false,
   repeat: 'off',
@@ -61,15 +89,24 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
 
   // `set` merges the returned object into the state. Passing a function
   // gives you the current state, so the new value can depend on the old one.
-  togglePlay: () => set(state => ({ isPlaying: !state.isPlaying })),
+  togglePlay: () =>
+    set(state => ({ isPlaying: state.current !== null && !state.isPlaying })),
 
-  // Turning shuffle on also mixes the songs up next, like Spotify.
+  // Turning shuffle on also mixes the songs still to come, like Spotify.
   toggleShuffle: () =>
-    set(state =>
-      state.shuffle
-        ? { shuffle: false }
-        : { shuffle: true, queue: shuffled(state.queue) },
-    ),
+    set(state => {
+      if (state.shuffle) return { shuffle: false };
+      if (!isInQueue(state)) {
+        return { shuffle: true, upNext: shuffled(state.upNext) };
+      }
+      return {
+        shuffle: true,
+        queue: [
+          ...state.queue.slice(0, state.nextIndex),
+          ...shuffled(state.queue.slice(state.nextIndex)),
+        ],
+      };
+    }),
 
   cycleRepeat: () =>
     set(state => ({
@@ -103,45 +140,102 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
         : songs.slice(start + 1);
       return {
         current: songs[start],
-        queue: rest,
+        // A playlist can have the same song twice: only the first is kept.
+        upNext: withoutDoubles(rest, songs[start].id),
         isPlaying: true,
         sourceId,
         position: 0,
-        history: state.current ? [...state.history, state.current] : [],
+        // "Previous" goes back to what you played before, but not into your
+        // queue: picking this song left it.
+        history:
+          state.current && !isInQueue(state)
+            ? [...state.history, state.current]
+            : [],
       };
     }),
 
-  // Both take the song out first if it's already queued, so it never shows
-  // up twice (the queue list uses the song id as each row's key).
+  startQueue: songId =>
+    set(state => {
+      const index = songId
+        ? state.queue.findIndex(song => song.id === songId)
+        : 0;
+      const song = state.queue[index];
+      return song ? { ...queueAt(state.queue, index), isPlaying: true } : {};
+    }),
+
+  addUpNext: (songs, sourceId) =>
+    set(state => {
+      if (state.sourceId !== sourceId || !state.current) return {};
+      return {
+        upNext: withoutDoubles([...state.upNext, ...songs], state.current.id),
+      };
+    }),
+
+  // Goes into the list that's playing, so it really is the next song. When
+  // nothing is playing yet, it goes to the top of your queue.
   playNext: song =>
-    set(state => ({
-      queue: [song, ...state.queue.filter(s => s.id !== song.id)],
-    })),
+    set(state => {
+      if (state.current && !isInQueue(state)) {
+        return {
+          upNext: [song, ...state.upNext.filter(s => s.id !== song.id)],
+        };
+      }
+      // Taken out first if it's already there, so it never shows up twice
+      // (the queue list uses the song id as each row's key).
+      const rest = withQueue(
+        state,
+        state.queue.filter(s => s.id !== song.id),
+      );
+      const queue = [...rest.queue];
+      queue.splice(rest.nextIndex, 0, song);
+      return { queue, nextIndex: rest.nextIndex };
+    }),
 
+  // A song that's already in the queue moves to the end, except the one
+  // that's playing: moving that would skip everything in between.
   addToQueue: song =>
-    set(state => ({
-      queue: [...state.queue.filter(s => s.id !== song.id), song],
-    })),
+    set(state => {
+      if (isInQueue(state) && state.current?.id === song.id) {
+        if (state.queue.some(s => s.id === song.id)) return {};
+      }
+      return withQueue(state, [
+        ...state.queue.filter(s => s.id !== song.id),
+        song,
+      ]);
+    }),
 
+  // Removing the song that's playing doesn't stop it.
   removeFromQueue: songId =>
-    set(state => ({ queue: state.queue.filter(song => song.id !== songId) })),
+    set(state =>
+      withQueue(
+        state,
+        state.queue.filter(song => song.id !== songId),
+      ),
+    ),
 
-  clearQueue: () => set({ queue: [] }),
+  clearQueue: () => set({ queue: [], nextIndex: 0 }),
 
   moveInQueue: (from, to) =>
     set(state => {
       const queue = [...state.queue]; // copy, never change state in place
       const [moved] = queue.splice(from, 1); // take the song out…
       queue.splice(to, 0, moved); // …and put it back at its new position
-      return { queue };
+      return withQueue(state, queue);
     }),
 
-  // The current song goes to the history and the first queued song plays.
-  // With nothing queued, the music stops at the end of the current song,
-  // unless repeat is on: then everything played so far starts over.
+  // In your queue: one place further. Otherwise the current song goes to the
+  // history and the first song of the main queue plays.
+  // After the last song the music stops, unless repeat is on: then the list
+  // starts over.
   skipNext: () =>
     set(state => {
-      const [next, ...rest] = state.queue;
+      if (isInQueue(state)) {
+        const { queue, nextIndex, repeat } = state;
+        if (nextIndex < queue.length) return queueAt(queue, nextIndex);
+        if (repeat !== 'off' && queue.length > 0) return queueAt(queue, 0);
+        return { isPlaying: false, position: 0 };
+      }
+      const [next, ...rest] = state.upNext;
       if (!next) {
         const played = state.current
           ? [...state.history, state.current]
@@ -150,28 +244,48 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
           return { isPlaying: false, position: 0 };
         }
         const [first, ...others] = played;
-        return { current: first, queue: others, history: [], position: 0 };
+        return {
+          current: first,
+          upNext: withoutDoubles(others, first.id),
+          history: [],
+          position: 0,
+        };
       }
       return {
         current: next,
-        queue: rest,
+        upNext: rest,
         position: 0,
         history: state.current ? [...state.history, state.current] : [],
       };
     }),
 
   // A few seconds in: start the song again. Right at the start: go back to
-  // the song before, and put the current one back at the top of the queue.
-  skipPrevious: () =>
+  // the song before.
+  skipPrevious: () => {
+    if (get().position > RESTART_AFTER_SECONDS) set({ position: 0 });
+    else get().stepBack();
+  },
+
+  stepBack: () =>
     set(state => {
-      const previous = state.history[state.history.length - 1];
-      if (state.position > RESTART_AFTER_SECONDS || !previous) {
-        return { position: 0 };
+      if (isInQueue(state)) {
+        // The song before nextIndex is the current one, unless that was
+        // removed from the queue while playing.
+        const before = state.queue[state.nextIndex - 1];
+        const index =
+          state.nextIndex - (before?.id === state.current?.id ? 2 : 1);
+        return index >= 0 ? queueAt(state.queue, index) : { position: 0 };
       }
+      const previous = state.history[state.history.length - 1];
+      if (!previous) return { position: 0 };
+      // The current song goes back to the top of the main queue.
+      const upNext = state.current
+        ? [state.current, ...state.upNext]
+        : state.upNext;
       return {
         current: previous,
         history: state.history.slice(0, -1),
-        queue: state.current ? [state.current, ...state.queue] : state.queue,
+        upNext: withoutDoubles(upNext, previous.id),
         position: 0,
       };
     }),
@@ -179,13 +293,54 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   setPosition: seconds => set({ position: seconds }),
 }));
 
-// A shuffled copy of a list (the Fisher–Yates shuffle): walk backwards and
-// swap each item with a random one before it. Every order is equally likely.
-function shuffled<T>(items: T[]): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
+// The song that plays after the current one if nothing is pressed (null = the
+// music stops). The audio engine loads it early, so there's no gap.
+export function songAfter(state: PlayerState): Song | null {
+  const again = state.repeat !== 'off'; // the list starts over at the end
+  if (isInQueue(state)) {
+    const { queue, nextIndex } = state;
+    return queue[nextIndex] ?? (again ? queue[0] ?? null : null);
   }
-  return copy;
+  return state.upNext[0] ?? (again ? state.history[0] ?? state.current : null);
+}
+
+// Playing your queue at a certain place.
+const queueAt = (queue: Song[], index: number) => ({
+  current: queue[index],
+  nextIndex: index + 1,
+  sourceId: QUEUE_ID,
+  position: 0,
+  upNext: [], // the main queue is left behind
+  history: [],
+});
+
+// Your queue after a change (a song moved, added or removed), with nextIndex
+// corrected so that the right song still follows the current one.
+function withQueue(
+  state: PlayerState,
+  queue: Song[],
+): { queue: Song[]; nextIndex: number } {
+  if (!isInQueue(state)) return { queue, nextIndex: 0 };
+  const placeOf = (song: Song | null) =>
+    queue.findIndex(({ id }) => id === song?.id);
+  const playing = placeOf(state.current);
+  if (playing >= 0) return { queue, nextIndex: playing + 1 };
+  // The playing song isn't in the queue any more: carry on with the first
+  // song that came after it and is still there…
+  for (const song of state.queue.slice(state.nextIndex)) {
+    const place = placeOf(song);
+    if (place >= 0) return { queue, nextIndex: place };
+  }
+  // …or, at the end, with whatever gets added after the last one before it.
+  for (const song of state.queue.slice(0, state.nextIndex).reverse()) {
+    const place = placeOf(song);
+    if (place >= 0) return { queue, nextIndex: place + 1 };
+  }
+  return { queue, nextIndex: 0 };
+}
+
+// Keeps each song once, and leaves out the one that's playing.
+function withoutDoubles(songs: Song[], playingId: string): Song[] {
+  const seen = new Set([playingId]);
+  return songs.filter(({ id }) => !seen.has(id) && seen.add(id));
 }

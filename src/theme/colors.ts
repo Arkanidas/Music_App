@@ -22,6 +22,9 @@ export const colors = {
   online: '#4ADE80', // green dot: the Pi is reachable
   offline: '#F87171', // red dot: the Pi can't be reached
 
+  removeDim: '#7F1D1D', // dark red behind a row that's being swiped away
+  remove: '#DC2626', // bright red: letting go now removes it
+
   // Aurora blob colours, drifting behind the content.
   aurora: ['#7C3AED', '#C026D3', '#4F46E5', '#9333EA'],
 

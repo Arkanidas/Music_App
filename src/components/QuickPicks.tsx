@@ -6,6 +6,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { playSong } from '../player/mainQueue';
 import { useRecommendationsStore } from '../store/recommendationsStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
@@ -46,7 +47,8 @@ export function QuickPicks({ songs }: Props) {
 
   // Leave out songs the user chose "Don't recommend this" for.
   const hiddenSongIds = useRecommendationsStore(state => state.hiddenSongIds);
-  const pages = toPages(songs.filter(song => !hiddenSongIds.includes(song.id)));
+  const shown = songs.filter(song => !hiddenSongIds.includes(song.id));
+  const pages = toPages(shown);
 
   // The song whose ⋯ menu is open, and where its ⋯ button is (null = closed).
   const [menu, setMenu] = useState<{ song: Song; anchor: MenuAnchor } | null>(
@@ -82,6 +84,8 @@ export function QuickPicks({ songs }: Props) {
               <SongRow
                 key={song.id}
                 song={song}
+                // Plays it, then more from its album and artist.
+                onPress={() => playSong(song)}
                 onMorePress={(pressedSong, anchor) =>
                   setMenu({ song: pressedSong, anchor })
                 }
@@ -95,6 +99,7 @@ export function QuickPicks({ songs }: Props) {
         song={menu?.song ?? null}
         anchor={menu?.anchor ?? null}
         onClose={() => setMenu(null)}
+        canHide
       />
     </View>
   );

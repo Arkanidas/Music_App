@@ -1,4 +1,4 @@
-import { ImageSourcePropType, Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors } from '../theme/colors';
 import { Album, Song } from '../types/music';
 import { ArtistLink } from './ArtistLink';
@@ -10,7 +10,7 @@ export type CardItem = {
   id: string;
   title: string;
   subtitle: string;
-  coverArt: ImageSourcePropType | null;
+  coverArt: string | null;
   artistId?: string; // when the subtitle is an artist
 };
 
@@ -34,7 +34,7 @@ export const albumToCard = (album: Album): CardItem => ({
 type Props = {
   item: CardItem;
   width: number; // the cover is a square this wide; the text wraps to fit
-  onPress?: (item: CardItem) => void; // later: play the song / open the album
+  onPress?: (item: CardItem) => void; // plays the song or album
   // Make the artist's name open their page (not on Home, see CardGrid).
   linkArtist?: boolean;
 };

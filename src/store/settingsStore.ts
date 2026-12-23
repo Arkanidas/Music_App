@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { setPlaylistsShared } from '../api/sharing';
+import { arePlaylistsShared, setPlaylistsShared } from '../api/sharing';
 
 export type DownloadQuality = 'high' | 'saver';
 
@@ -19,6 +19,8 @@ type SettingsState = {
   sharePlaylists: boolean;
   setDownloadQuality: (quality: DownloadQuality) => void;
   setSharePlaylists: (share: boolean) => void;
+  // Sets the switch to how the playlists really are on the Pi.
+  loadSharing: () => Promise<void>;
 };
 
 // The user's choices on the Settings page, kept on the phone so they
@@ -27,7 +29,7 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set, get) => ({
       downloadQuality: 'high',
-      sharePlaylists: true,
+      sharePlaylists: false,
 
       setDownloadQuality: quality => set({ downloadQuality: quality }),
 
@@ -41,6 +43,11 @@ export const useSettingsStore = create<SettingsState>()(
           console.warn('Could not change playlist sharing', error);
           set({ sharePlaylists: before });
         });
+      },
+
+      loadSharing: async () => {
+        const shared = await arePlaylistsShared();
+        if (shared !== null) set({ sharePlaylists: shared });
       },
     }),
     {

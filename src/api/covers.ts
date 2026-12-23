@@ -1,32 +1,43 @@
 import type { CustomCover } from '../store/coverStore';
+import { getPlaylists, LIKED_ID } from './library';
+import { request } from './subsonic';
 
 // Saving and loading custom playlist covers (colour + icon) on the server.
-// Like library.ts, these are placeholders for now: they answer instantly
-// and store nothing. When the Navidrome connection is added, only the
-// insides of these two functions change.
 //
-// The plan for Navidrome: a playlist on Navidrome belongs to one user, so a
-// cover stored *on the playlist* is automatically that user's cover. The
-// Subsonic API has no field for a "colour + icon" cover, but each playlist
-// has a comment, which the app can write with
-//   GET /rest/updatePlaylist?playlistId=<id>&comment=<text>
-// and read back with getPlaylists. The cover would be stored in it as a
-// short tag, e.g. "[cover:#7A25D0,1f3c0]", next to the user's own comment.
-// (Another option is to render the cover to a PNG and upload it as the
-// playlist's image, if the server version supports that.) Which one is
-// decided when the Subsonic client is written.
+// Subsonic has no field for such a cover, but every playlist has a comment.
+// The cover is stored in it as a short tag, "[cover:#7A25D0,1f3c0]", next to
+// whatever comment the user wrote. So it belongs to the playlist, and shows
+// up on every phone the user logs in on.
+const TAG = /\s*\[cover:([^,\]]*),([^\]]*)\]/;
 
-// Every custom cover the signed-in user has: playlist id → cover.
-// Called when the app starts, so covers made on another phone show up too.
+// Every custom cover on the server: playlist id → cover.
 export async function fetchCustomCovers(): Promise<
   Record<string, CustomCover>
 > {
-  return {};
+  const covers: Record<string, CustomCover> = {};
+  for (const { id, comment } of await getPlaylists()) {
+    const tag = comment?.match(TAG);
+    if (tag)
+      covers[id] = { background: tag[1] || null, iconId: tag[2] || null };
+  }
+  return covers;
 }
 
 // Stores one playlist's cover on the server. A cover with neither a colour
-// nor an icon means "back to the normal cover".
+// nor an icon means "back to the normal cover", so the tag is removed.
 export async function uploadCustomCover(
-  _playlistId: string,
-  _cover: CustomCover,
-): Promise<void> {}
+  playlistId: string,
+  { background, iconId }: CustomCover,
+): Promise<void> {
+  // Liked Songs isn't a playlist on the server: its cover stays on the phone.
+  if (playlistId === LIKED_ID) return;
+  const playlist = (await getPlaylists()).find(p => p.id === playlistId);
+  if (!playlist) throw new Error('The playlist is gone');
+  const own = (playlist.comment ?? '').replace(TAG, '');
+  const tag =
+    background || iconId ? ` [cover:${background ?? ''},${iconId ?? ''}]` : '';
+  await request('updatePlaylist', {
+    playlistId,
+    comment: (own + tag).trim(),
+  });
+}

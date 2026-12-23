@@ -1,0 +1,59 @@
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/MetadataInjectingPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/MetadataInjectingPlayer.kt
+index 18203a3..3d13136 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/MetadataInjectingPlayer.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/MetadataInjectingPlayer.kt
+@@ -9,6 +9,8 @@ import androidx.media3.common.MediaMetadata
+ import androidx.media3.common.Player
+ import androidx.media3.common.util.UnstableApi
+ import expo.modules.audio.Metadata
++import java.lang.reflect.InvocationTargetException
++import java.lang.reflect.Proxy
+ import java.util.IdentityHashMap
+ 
+ // MediaSession reads artwork from Player.mediaMetadata, but expo-audio lock-screen metadata can
+@@ -24,7 +26,7 @@ internal class MetadataInjectingPlayer(
+ 
+   override fun addListener(listener: Player.Listener) {
+     val forwardingListener = synchronized(listeners) {
+-      listeners.getOrPut(listener) { MetadataForwardingListener(listener) }
++      listeners.getOrPut(listener) { forwardingListener(listener) }
+     }
+     super.addListener(forwardingListener)
+   }
+@@ -79,15 +81,25 @@ internal class MetadataInjectingPlayer(
+     }
+   }
+ 
+-  private inner class MetadataForwardingListener(
+-    private val listener: Player.Listener
+-  ) : Player.Listener by listener {
+-    override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+-      listener.onMediaMetadataChanged(this@MetadataInjectingPlayer.mediaMetadata)
+-    }
+-
+-    override fun onEvents(player: Player, events: Player.Events) {
+-      listener.onEvents(this@MetadataInjectingPlayer, events)
+-    }
+-  }
++  // Passes every player event on to `listener`, except that it gets our metadata.
++  //
++  // This can't be `Player.Listener by listener`: all of its methods are Java default methods, and
++  // Kotlin doesn't delegate those. The session then never hears about timeline, index or play state
++  // changes, and crashes with "Invalid PlayerInfo update" once a playlist grows.
++  private fun forwardingListener(listener: Player.Listener): Player.Listener =
++    Proxy.newProxyInstance(
++      Player.Listener::class.java.classLoader,
++      arrayOf(Player.Listener::class.java)
++    ) { proxy, method, args ->
++      when (method.name) {
++        "equals" -> proxy === args[0]
++        "hashCode" -> System.identityHashCode(proxy)
++        "onMediaMetadataChanged" -> listener.onMediaMetadataChanged(mediaMetadata)
++        else -> try {
++          method.invoke(listener, *(args ?: emptyArray()))
++        } catch (e: InvocationTargetException) {
++          throw e.targetException
++        }
++      }
++    } as Player.Listener
+ }

@@ -1,8 +1,6 @@
-import { ImageSourcePropType } from 'react-native';
-
 // The shapes of our music data. Fields are named like the Subsonic API
-// (the API Navidrome speaks), so the real data can replace the placeholder
-// data later with few changes in the screens.
+// (the API Navidrome speaks). src/api/mappers.ts turns the server's answers
+// into these.
 
 export type Song = {
   id: string;
@@ -13,11 +11,12 @@ export type Song = {
   artistId: string;
   album: string;
   albumId: string;
-  // Something an <Image> can show: require('./file.jpg') for a local file,
-  // or { uri: 'https://...' } for a URL. null = no image yet.
-  coverArt: ImageSourcePropType | null;
+  // The server's id for the cover, e.g. "al-3f2…". <CoverImage> turns it
+  // into a picture in the size it needs. null = no cover.
+  coverArt: string | null;
   genre?: string; // e.g. 'Synthwave' (Subsonic sends it with each song)
   playCount?: number; // how often this user played it (Navidrome counts per user)
+  suffix?: string; // the file type, e.g. 'flac' or 'mp3'
 };
 
 export type Album = {
@@ -26,12 +25,12 @@ export type Album = {
   artist: string;
   artistId: string;
   genre: string;
-  releaseDate: string; // ISO date, e.g. '2021-10-08'
+  releaseDate: string; // ISO date, e.g. '2021-10-08' ('2021' if only the year is known)
   year: number;
   songCount: number;
   duration: number; // total length of all songs, in seconds
-  coverArt: ImageSourcePropType | null;
-  songs: Song[];
+  coverArt: string | null;
+  songs: Song[]; // empty in lists of albums; filled by getAlbum
 };
 
 export type Artist = {
@@ -47,7 +46,8 @@ export type Playlist = {
   owner: string; // who made it, shown as "Playlist • Leon"
   songCount: number;
   changed: string; // ISO date of the last change, e.g. '2026-12-08' (used by "Recent")
-  playCount: number; // how often it was played (used by "Most used")
-  coverArt: ImageSourcePropType | null;
+  playCount: number; // how often it was played on this phone (used by "Most used")
+  coverArt: string | null;
   pinned: boolean; // pinned playlists stay at the top, like Liked Songs in Spotify
+  editable: boolean; // false for other users' playlists and smart playlists
 };

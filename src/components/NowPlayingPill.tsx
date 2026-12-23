@@ -17,12 +17,14 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useEqualizer } from '../hooks/useEqualizer';
 import { usePlayerStore } from '../store/playerStore';
 import { colors } from '../theme/colors';
+import { shorten } from '../utils/format';
 import { bubbleAnchor } from './BubbleReveal';
 import { CoverImage } from './CoverImage';
 import { ProgressRing } from './ProgressRing';
@@ -34,6 +36,13 @@ const PAD = 8; // space between the pill's edge and the ring
 const HOLD_MS = 350; // holding this long opens the controls
 const IDLE_CLOSE_MS = 3000; // the controls close after 3 s untouched
 const ORCHID = '#E879F9'; // the border colour while holding
+
+// The song line, "title · artist", is never longer than this.
+const MAX_LETTERS = 26;
+// The closed pill is always equally wide, whatever the song is called. This is
+// the room for the text, at the phone's normal text size.
+const TEXT_WIDTH = 129;
+const TEXT_EXTRA = 12; // plus this, whatever the text size
 
 // Width of the open pill: exactly its contents, no empty space.
 // ring + EQ + divider + ⏮ ⏯ ⏭, with their gaps (see styles below), and the
@@ -83,7 +92,7 @@ export const watchOutsideTaps = {
   },
 };
 
-// The "Now Playing" pill above the tab bar, like Spotify's mini player.
+// The "Now Playing" pill (NowPlayingDock.tsx puts it on every page), like Spotify's mini player.
 //  • Resting: a spinning cover, a moving equalizer, "Now Playing" and the
 //    song. A thin violet line around the cover fills up as the song plays.
 //  • Tap: opens the player, which bursts out of the pill like a bubble
@@ -100,6 +109,11 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
   const togglePlay = usePlayerStore(state => state.togglePlay);
   const skipNext = usePlayerStore(state => state.skipNext);
   const skipPrevious = usePlayerStore(state => state.skipPrevious);
+
+  // The text size chosen in the phone's settings (1 = normal). The room for
+  // the text grows and shrinks along with it.
+  const { fontScale } = useWindowDimensions();
+  const textWidth = Math.min(TEXT_WIDTH * fontScale, 200) + TEXT_EXTRA;
 
   const [open, setOpen] = useState(false);
   // The closed pill's natural width, measured, so opening can grow from it.
@@ -360,6 +374,7 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
           <Animated.View
             style={[
               styles.text,
+              { width: textWidth },
               open && styles.textOverlay,
               { opacity: title },
             ]}
@@ -369,7 +384,7 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
               Now Playing
             </Text>
             <Text style={styles.song} numberOfLines={1}>
-              {current.title} · {current.artist}
+              {shorten(`${current.title} · ${current.artist}`, MAX_LETTERS)}
             </Text>
           </Animated.View>
 
@@ -576,13 +591,11 @@ const styles = StyleSheet.create({
     transformOrigin: 'bottom', // squash towards the bottom, not the middle
   },
   text: {
-    marginLeft: 12,
-    marginRight: 10,
-    maxWidth: 210,
+    marginLeft: 10,
   },
   textOverlay: {
     position: 'absolute',
-    // Same spot as when it's in the row (its own 12 px margin still applies).
+    // Same spot as when it's in the row (its own 10 px margin still applies).
     left: PAD + RING + 10 + 18,
   },
   nowPlaying: {
@@ -593,6 +606,7 @@ const styles = StyleSheet.create({
   song: {
     color: colors.textSecondary,
     fontSize: 12,
+    letterSpacing: -0.2, // a little tighter, so 26 letters usually fit
     marginTop: 1,
   },
   controls: {

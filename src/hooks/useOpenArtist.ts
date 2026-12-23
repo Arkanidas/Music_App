@@ -17,6 +17,7 @@ export function useOpenArtist() {
   const route = useRoute();
   return useCallback(
     (artistId: string) => {
+      if (!artistId) return; // some files have no artist filled in
       const action =
         route.name === 'Player'
           ? StackActions.replace('Artist', { artistId })

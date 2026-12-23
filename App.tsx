@@ -3,15 +3,19 @@
  */
 
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
-import { useEffect } from 'react';
+import { ComponentRef, useEffect, useRef } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { loadLibrary } from './src/api/session';
+import { NowPlayingDock } from './src/components/NowPlayingDock';
 import { watchOutsideTaps } from './src/components/NowPlayingPill';
 import { Toast } from './src/components/Toast';
+import { navigationRef, updateOpenPage } from './src/navigation/openPage';
 import { RootStack } from './src/navigation/RootStack';
-import { usePlaybackClock } from './src/hooks/usePlaybackClock';
 import { useServerPing } from './src/hooks/useServerPing';
-import { useCoverStore } from './src/store/coverStore';
+import { startAudioEngine } from './src/player/audioEngine';
+import { useServerStore } from './src/store/serverStore';
+import { OwnBlurTarget } from './src/theme/BlurTarget';
 import { colors } from './src/theme/colors';
 
 // Start from React Navigation's built-in dark theme and swap in our colours.
@@ -30,15 +34,19 @@ const navTheme = {
 };
 
 function App() {
-  // Once, on start-up: fetch the user's custom playlist covers, so covers
-  // saved on another phone show up here too.
+  // Refreshes everything from the Pi: on start-up, after logging in, and
+  // when the Pi is reachable again after being offline.
+  const user = useServerStore(state => state.server?.token);
+  const isOffline = useServerStore(state => state.pingMs === null);
   useEffect(() => {
-    useCoverStore.getState().loadCovers();
-  }, []);
+    if (user && !isOffline) loadLibrary();
+  }, [user, isOffline]);
   // Measures the ping to the Pi now, every 30 s and on returning to the app.
   useServerPing();
-  // Moves the playing song forward (placeholder until real playback).
-  usePlaybackClock();
+  // Plays whatever the player store says (see player/audioEngine.ts).
+  useEffect(startAudioEngine, []);
+  // Everything the Now Playing pill's frosted glass can blur: all the pages.
+  const pages = useRef<ComponentRef<typeof View>>(null);
 
   return (
     // Measures the notch and home-indicator areas so child components can avoid them.
@@ -53,9 +61,19 @@ function App() {
         onTouchEnd={watchOutsideTaps.onTouchEnd}
       >
         {/* Keeps track of which screen is open. Every navigator must be inside it. */}
-        <NavigationContainer theme={navTheme}>
-          <RootStack />
-        </NavigationContainer>
+        <OwnBlurTarget targetRef={pages}>
+          <NavigationContainer
+            ref={navigationRef}
+            theme={navTheme}
+            // Keep track of the open page, for the pill.
+            onReady={updateOpenPage}
+            onStateChange={updateOpenPage}
+          >
+            <RootStack />
+          </NavigationContainer>
+        </OwnBlurTarget>
+        {/* The Now Playing pill, above every page (except the queue). */}
+        <NowPlayingDock blurTarget={pages} />
         {/* Short messages at the top, like "… has been added to your queue".
             Last, so it's drawn above every page. */}
         <Toast />

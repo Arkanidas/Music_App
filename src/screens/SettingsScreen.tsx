@@ -3,6 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ReactNode, useCallback, useState } from 'react';
 import {
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logOut } from '../api/session';
 import { fetchListeningSeconds } from '../api/stats';
 import { PillSwitch } from '../components/PillSwitch';
 import { SignalBars } from '../components/SignalBars';
@@ -102,7 +104,7 @@ export function SettingsScreen() {
         <View style={styles.rowText}>
           <Text style={styles.rowLabel}>Share my playlists</Text>
           <Text style={styles.hint}>
-            Others on this Pi can see and play them on their Home page
+            Others on this Pi can see and play them in their library
           </Text>
         </View>
         <ToggleSwitch
@@ -112,10 +114,10 @@ export function SettingsScreen() {
         />
       </Card>
 
-      {/* Logging out will go back to the login page (Pi address +
-          password). It does nothing until that page exists. */}
+      {/* Stops the music, forgets the login and everything of this user on
+          the phone, and goes back to the login page. */}
       <Pressable
-        onPress={() => {}}
+        onPress={confirmLogOut}
         accessibilityRole="button"
         style={({ pressed }) => [styles.logout, pressed && styles.pressed]}
       >
@@ -126,6 +128,13 @@ export function SettingsScreen() {
       <Text style={styles.version}>Version {APP_VERSION}</Text>
     </ScrollView>
   );
+}
+
+function confirmLogOut() {
+  Alert.alert('Log out?', 'Your music and playlists stay on the Pi.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Log out', style: 'destructive', onPress: logOut },
+  ]);
 }
 
 // ─── The Pi connection card ────────────────────────────────────────────────
@@ -153,10 +162,10 @@ function ServerCard() {
       </View>
       <View style={styles.serverText}>
         <Text style={styles.serverName} numberOfLines={1}>
-          {server.name}
+          {server?.name}
         </Text>
         <Text style={styles.serverAddress} numberOfLines={1}>
-          {hostOf(server.address)}
+          {hostOf(server?.address ?? '')}
         </Text>
       </View>
       <View style={styles.ping}>

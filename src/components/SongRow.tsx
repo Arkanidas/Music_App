@@ -8,7 +8,7 @@ import type { MenuAnchor } from './SongMenu';
 
 type Props = {
   song: Song;
-  onPress?: (song: Song) => void; // tapping the row, later: play the song
+  onPress?: (song: Song) => void; // tapping the row
   // Tapping ⋯. `anchor` says where the button is on screen, so a menu
   // can open right next to it.
   onMorePress?: (song: Song, anchor: MenuAnchor) => void;

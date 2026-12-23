@@ -6,6 +6,7 @@ type Props = {
   title: string; // the heading, e.g. "Recently played"
   items: CardItem[];
   maxItems: number; // how many cards the row shows at most
+  onPress: (item: CardItem, index: number) => void; // tapping a card
   onSeeAll: () => void; // what "See all" does (usually opens a grid page)
 };
 
@@ -16,7 +17,13 @@ const SIDE_PADDING = 16;
 // A Home section: heading and "See all" on top, a row of cards you can
 // scroll sideways below. "Recently played" and "Just released" both use it,
 // with different titles, items and limits.
-export function CardSection({ title, items, maxItems, onSeeAll }: Props) {
+export function CardSection({
+  title,
+  items,
+  maxItems,
+  onPress,
+  onSeeAll,
+}: Props) {
   if (items.length === 0) {
     return null; // nothing to show: hide the whole section
   }
@@ -46,7 +53,13 @@ export function CardSection({ title, items, maxItems, onSeeAll }: Props) {
         contentContainerStyle={styles.list}
         // A gap between cards (not before the first one).
         ItemSeparatorComponent={Gap}
-        renderItem={({ item }) => <MediaCard item={item} width={CARD_WIDTH} />}
+        renderItem={({ item, index }) => (
+          <MediaCard
+            item={item}
+            width={CARD_WIDTH}
+            onPress={() => onPress(item, index)}
+          />
+        )}
       />
     </View>
   );

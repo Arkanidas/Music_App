@@ -1,0 +1,382 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  AudioPlaylist,
+  AudioPlaylistStatus,
+  createAudioPlaylist,
+  setAudioModeAsync,
+} from 'expo-audio';
+import { AppState } from 'react-native';
+import { pingServer } from '../api/server';
+import { scrobble } from '../api/stats';
+import { coverUrl, streamUrl } from '../api/subsonic';
+import { useHomeStore } from '../store/homeStore';
+import { songAfter, usePlayerStore } from '../store/playerStore';
+import { usePlaysStore } from '../store/playsStore';
+import { useToastStore } from '../store/toastStore';
+import { Song } from '../types/music';
+
+// Makes the sound. The player store says what should be playing; this file
+// makes the phone's audio player (expo-audio) do that, and reports back what
+// really happens:
+//
+//   a button → playerStore changes → follow()   → the audio player
+//   the audio player → onStatus()  → playerStore → the screen redraws
+//
+// The second direction is for everything that doesn't start in the app: the
+// seconds ticking, a song ending, the lock screen's buttons, headphones
+// being unplugged, or a phone call.
+//
+// The audio player has its own short playlist: the songs played so far, the
+// current one, and the one after it. Having the next song in there means it
+// loads early and starts without a gap, even with the screen off.
+
+type State = ReturnType<typeof usePlayerStore.getState>;
+
+let player: AudioPlaylist | null = null; // null: nothing loaded yet
+let loaded: string[] = []; // the ids of the songs in the player's playlist
+let index = 0; // which of them is playing
+
+// True while onStatus() is changing the store, so follow() doesn't send the
+// player's own news back to it as an order.
+let reporting = false;
+function report(change: () => void) {
+  reporting = true;
+  change();
+  reporting = false;
+}
+
+// When we last told the player something. Right after that it can still send
+// a report from before the order, which must not undo it.
+let lastOrder = 0;
+const SETTLE_MS = 700;
+
+// When the player's playlist was last emptied to start another song. The
+// player reports that as "the song just finished", which it didn't.
+let lastCleared = 0;
+
+// ─── The store → the audio player ───────────────────────────────────────────
+
+function follow(state: State, before: State) {
+  const { current, isPlaying } = state;
+  if (!current) {
+    unload();
+    return;
+  }
+  if (!player) {
+    // Nothing is loaded until the first time play is pressed.
+    if (isPlaying) load(state);
+    return;
+  }
+
+  const changedSong = loaded[index] !== current.id;
+  if (changedSong) {
+    moveTo(current);
+    player.updateLockScreenMetadata(describe(current));
+  }
+  if (changedSong || state.repeat !== before.repeat) {
+    player.loop = state.repeat === 'one' ? 'single' : 'none';
+  }
+  if (changedSong || songAfter(state) !== songAfter(before)) {
+    prepareNext(state);
+  }
+
+  if (changedSong || isPlaying !== before.isPlaying) {
+    lastOrder = Date.now();
+    if (isPlaying) player.play();
+    else player.pause();
+  }
+  // The position was changed by the app: the user dragged the waveform, or
+  // the song starts over.
+  if (!changedSong && !reporting && state.position !== before.position) {
+    lastOrder = Date.now();
+    player.seekTo(state.position).catch(() => {});
+  }
+}
+
+// Makes a new audio player with the current song (and the one after it).
+function load(state: State) {
+  const { current, position, isPlaying } = state;
+  if (!current) return;
+  player = createAudioPlaylist({
+    sources: [sourceOf(current)],
+    updateInterval: 500,
+    loop: state.repeat === 'one' ? 'single' : 'none',
+  });
+  loaded = [current.id];
+  index = 0;
+  lastOrder = Date.now();
+  player.addListener('playlistStatusUpdate', onStatus);
+  prepareNext(state);
+  // Shows the player on the lock screen and keeps the app awake while it
+  // plays. Only once per player: doing it again for every song would restart
+  // Android's background service, which isn't always allowed with the screen
+  // off. Song changes only update the text and the cover.
+  player.setActiveForLockScreen(true, describe(current), {
+    showNextTrack: true,
+    showPreviousTrack: true,
+  });
+  if (position > 0) player.seekTo(position).catch(() => {});
+  if (isPlaying) player.play();
+}
+
+function unload() {
+  if (!player) return;
+  player.removeAllListeners('playlistStatusUpdate');
+  player.pause();
+  player.destroy(); // takes it off the lock screen…
+  player.release(); // …and frees the phone's audio decoder
+  player = null;
+  loaded = [];
+  index = 0;
+}
+
+// Switches to another song. The next and previous ones are already in the
+// player's playlist; for any other song the playlist is started over.
+function moveTo(song: Song) {
+  if (!player) return;
+  lastOrder = Date.now();
+  if (loaded[index + 1] === song.id) {
+    index += 1;
+    player.next();
+  } else if (index > 0 && loaded[index - 1] === song.id) {
+    index -= 1;
+    player.previous();
+  } else {
+    lastCleared = Date.now();
+    player.clear();
+    player.add(sourceOf(song));
+    loaded = [song.id];
+    index = 0;
+  }
+}
+
+// Makes sure the right song is waiting after the current one, for when the
+// queue was changed.
+function prepareNext(state: State) {
+  if (!player) return;
+  const next = songAfter(state);
+  const isRight =
+    loaded.length === index + (next ? 2 : 1) &&
+    (!next || loaded[index + 1] === next.id);
+  if (isRight) return;
+  while (loaded.length > index + 1) {
+    loaded.pop();
+    player.remove(loaded.length);
+  }
+  if (next) {
+    loaded.push(next.id);
+    player.add(sourceOf(next));
+  }
+}
+
+// What the lock screen shows about a song.
+const describe = (song: Song) => ({
+  title: song.title,
+  artist: song.artist,
+  albumTitle: song.album,
+  artworkUrl: (song.coverArt && coverUrl(song.coverArt, 300)) || undefined,
+});
+
+// ─── The audio player → the store ───────────────────────────────────────────
+
+function onStatus(status: AudioPlaylistStatus & { error?: unknown }) {
+  if (!player) return;
+  if (status.error) {
+    recover();
+    return;
+  }
+
+  // Another song started: the last one ended, or next/previous was pressed
+  // on the lock screen. Asks the player itself, because a report can be a
+  // moment old.
+  const now = player.currentIndex;
+  if (now !== index && now >= 0 && now < loaded.length) {
+    const forward = now > index;
+    index = now;
+    report(() => {
+      const { skipNext, stepBack } = usePlayerStore.getState();
+      if (forward) skipNext();
+      else stepBack();
+    });
+    const { current } = usePlayerStore.getState();
+    if (current) player.updateLockScreenMetadata(describe(current));
+    return;
+  }
+
+  // The last song in the queue ended.
+  if (status.didJustFinish && Date.now() - lastCleared > SETTLE_MS) {
+    usePlayerStore.getState().finishSong();
+    return;
+  }
+
+  if (Date.now() - lastOrder < SETTLE_MS) {
+    checkAgainSoon();
+    return;
+  }
+
+  const { isPlaying, position, current } = usePlayerStore.getState();
+  // Paused or resumed from outside the app.
+  if (status.isLoaded && !status.isBuffering && status.playing !== isPlaying) {
+    report(() => usePlayerStore.setState({ isPlaying: status.playing }));
+  }
+  const seconds = Math.floor(status.currentTime);
+  if (seconds !== position) {
+    report(() => usePlayerStore.setState({ position: seconds }));
+  }
+  if (current && status.playing) countListening(current, seconds);
+}
+
+// A report that came too soon after an order was ignored. While paused no new
+// ones come, so ask for the status once more a little later.
+let recheck: ReturnType<typeof setTimeout> | undefined;
+function checkAgainSoon() {
+  clearTimeout(recheck);
+  recheck = setTimeout(() => {
+    if (player) onStatus(player.currentStatus);
+  }, SETTLE_MS);
+}
+
+// ─── When a song can't be played ────────────────────────────────────────────
+
+// Songs the phone couldn't play as they are: the Pi converts those to mp3.
+const toConvert = new Set<string>();
+// File types Android and iOS don't support at all.
+const UNSUPPORTED = ['wma', 'ape', 'wv', 'dsf', 'dff', 'mpc', 'tta'];
+
+function sourceOf(song: Song) {
+  const convert =
+    toConvert.has(song.id) || UNSUPPORTED.includes(song.suffix ?? '');
+  return { uri: streamUrl(song.id, convert), name: song.title };
+}
+
+// After an error the audio player is of no more use, so it's thrown away. If
+// the Pi still answers, the file itself must be the problem: try it again,
+// converted. Otherwise the connection is gone: pause where we are.
+async function recover() {
+  const song = usePlayerStore.getState().current;
+  unload();
+  if (!song) return;
+  const online = (await pingServer()) !== null;
+  const state = usePlayerStore.getState();
+  // Meanwhile something else was started or paused: nothing left to fix.
+  if (player || !state.isPlaying || state.current?.id !== song.id) return;
+  if (online && !toConvert.has(song.id)) {
+    toConvert.add(song.id);
+    load(state);
+    return;
+  }
+  usePlayerStore.setState({ isPlaying: false });
+  useToastStore.getState().showToast({
+    name: song.title,
+    message: online ? "can't be played" : 'stopped: the Pi is offline',
+  });
+}
+
+// ─── Counting plays ─────────────────────────────────────────────────────────
+
+// Tells Navidrome when a song starts, and once more when half of it (or 4
+// minutes) was really listened to: that counts as a play. The same rule as
+// Last.fm. Skipping ahead doesn't count as listening.
+const listening = { songId: '', heard: 0, last: 0, counted: false };
+
+function countListening(song: Song, seconds: number) {
+  if (listening.songId !== song.id) {
+    Object.assign(listening, {
+      songId: song.id,
+      heard: 0,
+      last: seconds,
+      counted: false,
+    });
+    scrobble(song.id, false).catch(() => {});
+  }
+  const step = seconds - listening.last;
+  listening.last = seconds;
+  if (step > 0 && step <= 3) listening.heard += step;
+  // Back at the start after it counted (repeat): a new round.
+  if (step < 0 && seconds <= 1 && listening.counted) {
+    listening.heard = 0;
+    listening.counted = false;
+  }
+  if (
+    !listening.counted &&
+    listening.heard >= Math.min(song.duration / 2, 240)
+  ) {
+    listening.counted = true;
+    scrobble(song.id, true)
+      .then(() => {
+        usePlaysStore.getState().played(song.id);
+        return useHomeStore.getState().loadRecent();
+      })
+      .catch(() => {});
+  }
+}
+
+// ─── Remembering where you were ─────────────────────────────────────────────
+
+// Saves the current song and both queues on the phone, so the pill is still there
+// (paused) after closing the app.
+const KEY = 'player';
+const MAX_SAVED = 500; // songs; keeps the saved text small
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function save() {
+  const { current, queue, upNext, nextIndex, ...rest } =
+    usePlayerStore.getState();
+  const { sourceId, shuffle, repeat, position } = rest;
+  const saved = {
+    current,
+    queue: queue.slice(0, MAX_SAVED),
+    nextIndex,
+    upNext: upNext.slice(0, MAX_SAVED),
+    sourceId,
+    shuffle,
+    repeat,
+    position,
+  };
+  AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
+}
+
+async function restore() {
+  const saved = await AsyncStorage.getItem(KEY);
+  // Don't replace a song that was started in the meantime.
+  if (saved && !usePlayerStore.getState().current) {
+    usePlayerStore.setState(JSON.parse(saved));
+  }
+}
+
+// ─── Start ──────────────────────────────────────────────────────────────────
+
+// Called once, in App.tsx. Returns a function that stops everything.
+export function startAudioEngine(): () => void {
+  setAudioModeAsync({
+    shouldPlayInBackground: true, // keep playing with the screen off
+    playsInSilentMode: true, // also with the iPhone's silent switch on
+    interruptionMode: 'doNotMix', // pause other apps' music, and be paused
+  }).catch(error => console.warn('Could not set up audio', error));
+  restore().catch(() => {});
+
+  const stopFollowing = usePlayerStore.subscribe((state, before) => {
+    follow(state, before);
+    // Not on every second that passes, only when something else changed.
+    if (
+      state.current !== before.current ||
+      state.queue !== before.queue ||
+      state.upNext !== before.upNext ||
+      state.sourceId !== before.sourceId ||
+      state.isPlaying !== before.isPlaying ||
+      state.shuffle !== before.shuffle ||
+      state.repeat !== before.repeat
+    ) {
+      clearTimeout(saveTimer);
+      // Android stops timers while the app is in the background.
+      if (AppState.currentState === 'active')
+        saveTimer = setTimeout(save, 1000);
+      else save();
+    }
+  });
+  return () => {
+    stopFollowing();
+    clearTimeout(recheck);
+    unload();
+  };
+}

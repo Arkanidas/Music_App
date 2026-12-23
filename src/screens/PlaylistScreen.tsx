@@ -31,6 +31,7 @@ import { usePlaylist } from '../hooks/usePlaylist';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
 import type { PlaylistsStackParamList } from '../navigation/PlaylistsStack';
 import { usePlayerStore } from '../store/playerStore';
+import { usePlaylistStore } from '../store/playlistStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
 import { formatTotalTime } from '../utils/format';
@@ -48,10 +49,10 @@ const SIDE = 20; // left/right padding
 const HEADER_TINT = 'rgba(52, 22, 96, 0.8)';
 
 // The page for one playlist. It gets only the playlist id from navigation
-// and loads the playlist itself, so it works for any playlist, mock or real.
+// and loads the playlist itself.
 export function PlaylistScreen({ route, navigation }: Props) {
   const { playlistId } = route.params;
-  const { playlist, loading } = usePlaylist(playlistId);
+  const { playlist, loading, error } = usePlaylist(playlistId);
 
   if (loading || !playlist) {
     return (
@@ -59,7 +60,11 @@ export function PlaylistScreen({ route, navigation }: Props) {
         {loading ? (
           <ActivityIndicator color={colors.accentLight} />
         ) : (
-          <Text style={styles.message}>This playlist couldn't be found.</Text>
+          <Text style={styles.message}>
+            {error
+              ? "Can't reach the Pi. Check your connection."
+              : "This playlist couldn't be found."}
+          </Text>
         )}
       </View>
     );
@@ -96,20 +101,22 @@ function PlaylistView({
   const togglePlay = usePlayerStore(state => state.togglePlay);
   const toggleShuffle = usePlayerStore(state => state.toggleShuffle);
   const playList = usePlayerStore(state => state.playList);
+  // Plays this playlist, from one song or (without index) from the start.
+  const play = useCallback(
+    (index?: number) => {
+      playList(playlist.songs, playlist.id, index);
+      usePlaylistStore.getState().countPlay(playlist.id); // for "Most used"
+    },
+    [playList, playlist],
+  );
   // Only this playlist's button shows "pause", and only while it plays.
   const isThisPlaying = sourceId === playlist.id && isPlaying;
 
-  const onPlayPress = () =>
-    sourceId === playlist.id
-      ? togglePlay()
-      : playList(playlist.songs, playlist.id);
+  const onPlayPress = () => (sourceId === playlist.id ? togglePlay() : play());
 
   // useCallback keeps the same function between renders, so the memo'd
   // rows don't all re-render when something unrelated changes.
-  const onSongPress = useCallback(
-    (index: number) => playList(playlist.songs, playlist.id, index),
-    [playList, playlist],
-  );
+  const onSongPress = useCallback((index: number) => play(index), [play]);
 
   // ── Song menu (the ⋮ button) ──
   const [menu, setMenu] = useState<{ song: Song; anchor: MenuAnchor } | null>(
