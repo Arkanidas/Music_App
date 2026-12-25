@@ -9,10 +9,18 @@ import {
   username,
 } from '../api/library';
 import { toPlaylist } from '../api/mappers';
-import { fetchPlaylistSongIds, setSongInPlaylist } from '../api/playlists';
+import {
+  addSongsToPlaylist,
+  changePlaylist,
+  createPlaylist,
+  deletePlaylist,
+  fetchPlaylistSongIds,
+  setSongInPlaylist,
+} from '../api/playlists';
 import { Playlist } from '../types/music';
 import { mapLimit } from '../utils/async';
 import { useFavouritesStore } from './favouritesStore';
+import { useSettingsStore } from './settingsStore';
 import { useToastStore } from './toastStore';
 
 // The user's playlists, copied from the Pi. The copy is saved on the phone,
@@ -28,10 +36,22 @@ type PlaylistState = {
   revision: Record<string, number>;
 
   load: () => Promise<void>;
+  // Makes a playlist on the Pi and returns its id. Fails if the Pi says no.
+  create: (name: string, songIds: string[]) => Promise<string>;
+  // These wait for the Pi too, and fail if it says no.
+  rename: (playlistId: string, name: string) => Promise<void>;
+  remove: (playlistId: string) => Promise<void>;
+  addSongs: (playlistId: string, songIds: string[]) => Promise<void>;
+  // Lets the other users on the Pi see a playlist, or hides it from them.
+  setPublic: (playlistId: string, isPublic: boolean) => void;
   // Puts a song last in a playlist, or takes it out.
   setSong: (playlistId: string, songId: string, included: boolean) => void;
   countPlay: (playlistId: string) => void;
 };
+
+// The list with one playlist changed.
+const edited = (list: Playlist[], id: string, changes: Partial<Playlist>) =>
+  list.map(p => (p.id === id ? { ...p, ...changes } : p));
 
 const plusOne = (counts: Record<string, number>, id: string) => ({
   ...counts,
@@ -58,6 +78,78 @@ export const usePlaylistStore = create<PlaylistState>()(
             songs: { ...state.songs, [id]: { ids, changed } },
           }));
         });
+      },
+
+      // Waits for the Pi, because the Pi decides the new playlist's id.
+      create: async (name, songIds) => {
+        const made = toPlaylist(
+          await createPlaylist(name, songIds),
+          username(),
+        );
+        const { id, changed } = made;
+        set(state => ({
+          list: [made, ...state.list.filter(p => p.id !== id)],
+          songs: { ...state.songs, [id]: { ids: songIds, changed } },
+        }));
+        return id;
+      },
+
+      rename: async (playlistId, name) => {
+        await changePlaylist(playlistId, { name });
+        const changed = new Date().toISOString();
+        set(state => ({
+          list: edited(state.list, playlistId, { name, changed }),
+        }));
+      },
+
+      remove: async playlistId => {
+        await deletePlaylist(playlistId);
+        set(state => ({ list: state.list.filter(p => p.id !== playlistId) }));
+      },
+
+      addSongs: async (playlistId, songIds) => {
+        if (playlistId === LIKED_ID) {
+          songIds.forEach(id => get().setSong(LIKED_ID, id, true));
+          return;
+        }
+        const ids = await addSongsToPlaylist(playlistId, songIds);
+        const changed = new Date().toISOString();
+        set(state => ({
+          songs: { ...state.songs, [playlistId]: { ids, changed } },
+          list: edited(state.list, playlistId, {
+            songCount: ids.length,
+            changed,
+          }),
+          revision: plusOne(state.revision, playlistId),
+        }));
+      },
+
+      // Changes straight away, like setSong below.
+      setPublic: (playlistId, isPublic) => {
+        const apply = (on: boolean) =>
+          set(state => ({
+            list: edited(state.list, playlistId, { isPublic: on }),
+          }));
+        apply(isPublic);
+        const name =
+          get().list.find(p => p.id === playlistId)?.name ?? 'The playlist';
+        const { showToast } = useToastStore.getState();
+        changePlaylist(playlistId, { public: isPublic })
+          .then(() => {
+            showToast({
+              name,
+              message: isPublic ? 'is now public' : 'is now private',
+            });
+            // "Share my playlists" in Settings is only on if all are public.
+            useSettingsStore
+              .getState()
+              .loadSharing()
+              .catch(() => {});
+          })
+          .catch(() => {
+            apply(!isPublic);
+            showToast({ name, message: "couldn't be changed on the Pi" });
+          });
       },
 
       // Changes straight away; if the server says no, it's changed back.

@@ -27,6 +27,7 @@ import {
   Release,
   withPlay,
 } from '../api/artists';
+import { coverUrl } from '../api/subsonic';
 import { CoverImage } from '../components/CoverImage';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
 import { SortMenu, SortOption } from '../components/SortMenu';
@@ -39,9 +40,12 @@ import { usePlaysStore } from '../store/playsStore';
 import { useToastStore } from '../store/toastStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
+import { shorten } from '../utils/format';
 
 const SIDE = 20;
 const HEADER = 380; // height of the photo at the top
+const BIO_LETTERS = 300; // a longer bio gets "Read more..."
+const RELATED = 104; // a photo in "Also on your Pi"
 const CARD = 160; // discography cover size
 const ACTIVE = '#E879F9'; // shuffle when it's on
 
@@ -69,7 +73,8 @@ const MENU_OPTIONS: SortOption<MenuAction>[] = [
 //  • Follow, ⋮ (play next / add all to queue), shuffle and play.
 //  • Popular: the 6 songs you played most, and "See all" for every song.
 //  • Discography: albums and singles, with filter chips. Tap one to play it.
-//  • About: a second photo, the bio and genres.
+//  • About: a second photo, the start of the bio ("Read more..." opens the
+//    rest) and genres.
 //  • Also on your Pi: similar artists that are in your library.
 export function ArtistScreen() {
   const navigation = useNavigation();
@@ -383,7 +388,7 @@ export function ArtistScreen() {
                 <ArtistPhoto name={artist.name} image={info.image} second />
               </View>
               <View style={styles.aboutBody}>
-                <Text style={styles.bio}>{info.bio}</Text>
+                <Bio text={info.bio} />
                 <View style={styles.genres}>
                   {page.genres.map(genre => (
                     <View key={genre} style={styles.genre}>
@@ -420,7 +425,10 @@ export function ArtistScreen() {
                   accessibilityRole="button"
                 >
                   <View style={styles.relatedPhoto}>
-                    <ArtistPhoto name={other.name} image={null} />
+                    <ArtistPhoto
+                      name={other.name}
+                      image={coverUrl(other.coverArt, RELATED)}
+                    />
                   </View>
                   <Text style={styles.relatedName} numberOfLines={2}>
                     {other.name}
@@ -483,18 +491,52 @@ function ArtistPhoto({
   image: string | null; // its address
   second?: boolean; // the About photo: the same colours, the other way round
 }) {
-  if (image) {
-    return <Image source={{ uri: image }} style={StyleSheet.absoluteFill} />;
-  }
   const hash = [...name].reduce((s, c) => s + c.charCodeAt(0), 0);
   const [light, dark] = PHOTO_COLORS[hash % PHOTO_COLORS.length];
   return (
-    <LinearGradient
-      colors={second ? [dark, light] : [light, dark]}
-      start={{ x: 0.2, y: 0 }}
-      end={{ x: 0.8, y: 1 }}
-      style={StyleSheet.absoluteFill}
-    />
+    <>
+      <LinearGradient
+        colors={second ? [dark, light] : [light, dark]}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.8, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* On top of the gradient, which you see while the photo is loading
+          and when there isn't one. */}
+      {image && (
+        <Image source={{ uri: image }} style={StyleSheet.absoluteFill} />
+      )}
+    </>
+  );
+}
+
+// ─── The bio in About ──────────────────────────────────────────────────────
+// Shows the first 300 characters. If there's more, "Read more..." under it
+// opens the rest, and "Show less" closes it again.
+function Bio({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const start = shorten(text, BIO_LETTERS);
+  const isLong = start !== text;
+  return (
+    <>
+      <Text style={styles.bio}>
+        {/* The last word is probably cut in half, so leave it out, and
+            any comma or full stop before it. */}
+        {isLong && !open ? start.replace(/[\s.,;:–-]*\s\S*…$/, '…') : text}
+      </Text>
+      {isLong && (
+        <Pressable
+          onPress={() => setOpen(value => !value)}
+          hitSlop={10}
+          style={({ pressed }) => [styles.readMore, pressed && styles.pressed]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.readMoreText}>
+            {open ? 'Show less' : 'Read more...'}
+          </Text>
+        </Pressable>
+      )}
+    </>
   );
 }
 
@@ -807,6 +849,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 23,
   },
+  readMore: {
+    alignSelf: 'flex-start', // only the words can be tapped, not the whole line
+    marginTop: 8,
+  },
+  readMoreText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
   genres: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -830,13 +881,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIDE,
   },
   relatedItem: {
-    width: 104,
+    width: RELATED,
     alignItems: 'center',
   },
   relatedPhoto: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
+    width: RELATED,
+    height: RELATED,
+    borderRadius: RELATED / 2,
     overflow: 'hidden',
   },
   relatedName: {

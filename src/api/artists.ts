@@ -24,7 +24,11 @@ export type ArtistInfo = {
 // Albums with 1–3 songs count as singles and EPs, like on Spotify.
 export type Release = Album & { kind: 'album' | 'single' };
 
-export type RelatedArtist = { id: string; name: string };
+export type RelatedArtist = {
+  id: string;
+  name: string;
+  coverArt: string; // the Pi's id for their photo
+};
 
 // "Various Artists" can have hundreds of albums; the newest 100 are enough.
 const MAX_ALBUMS = 100;
@@ -120,15 +124,16 @@ export async function fetchArtistInfo(artistId: string): Promise<ArtistInfo> {
     artistInfo2?: {
       biography?: string;
       largeImageUrl?: string;
-      similarArtist?: { id?: string; name: string }[];
+      similarArtist?: { id?: string; name: string; coverArt?: string }[];
     };
   }>('getArtistInfo2', { id: artistId, count: 12 }, { timeout: 30_000 });
   return {
     image: info?.largeImageUrl || null,
     bio: plainText(info?.biography ?? ''),
     // Similar artists that aren't on the Pi have no id.
-    related: (info?.similarArtist ?? []).flatMap(({ id, name }) =>
-      id ? [{ id, name }] : [],
+    related: (info?.similarArtist ?? []).flatMap(({ id, name, coverArt }) =>
+      // Navidrome's photo of an artist is "ar-" and the artist's id.
+      id ? [{ id, name, coverArt: coverArt || `ar-${id}` }] : [],
     ),
   };
 }

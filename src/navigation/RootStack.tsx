@@ -1,8 +1,10 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import { AddToPlaylistScreen } from '../screens/AddToPlaylistScreen';
+import { AddSongsScreen } from '../screens/AddSongsScreen';
 import { ArtistScreen } from '../screens/ArtistScreen';
 import { LoginScreen } from '../screens/LoginScreen';
+import { NewPlaylistScreen } from '../screens/NewPlaylistScreen';
 import { PlayerScreen } from '../screens/PlayerScreen';
 import { useServerStore } from '../store/serverStore';
 import { Song } from '../types/music';
@@ -17,9 +19,12 @@ export type RootStackParamList = {
   Player: undefined;
   // An artist's page, opened from any artist name (see useOpenArtist).
   Artist: { artistId: string };
-  // Pick playlists for a song (see useAddToPlaylist). null = nothing playing.
-  // grow: whether it grows out of the button like a bubble (the + does).
-  AddToPlaylist: { song: Song | null; grow: boolean };
+  // Pick playlists for a song, from its menu (see useAddToPlaylist).
+  AddToPlaylist: { song: Song };
+  // Make a playlist, from the + on the Playlists page.
+  NewPlaylist: undefined;
+  // From a playlist's own menu (see PlaylistMenu).
+  AddSongs: { playlistId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -56,15 +61,21 @@ export function RootStack() {
         component={ArtistScreen}
         options={{ animation: 'slide_from_right' }}
       />
-      {/* From a song's menu: the same quick fade as the search page.
-          From the +: it animates itself, like the player. */}
+      {/* These open with the same quick fade as the search page. */}
       <Stack.Screen
         name="AddToPlaylist"
         component={AddToPlaylistScreen}
-        options={({ route }) => ({
-          presentation: 'transparentModal',
-          animation: route.params.grow ? 'none' : 'fade',
-        })}
+        options={{ presentation: 'transparentModal', animation: 'fade' }}
+      />
+      <Stack.Screen
+        name="NewPlaylist"
+        component={NewPlaylistScreen}
+        options={{ presentation: 'transparentModal', animation: 'fade' }}
+      />
+      <Stack.Screen
+        name="AddSongs"
+        component={AddSongsScreen}
+        options={{ presentation: 'transparentModal', animation: 'fade' }}
       />
     </Stack.Navigator>
   );

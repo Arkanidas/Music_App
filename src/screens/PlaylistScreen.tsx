@@ -6,6 +6,7 @@ import {
   ComponentProps,
   ComponentRef,
   useCallback,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -21,7 +22,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistWithSongs } from '../api/library';
 import { Avatar } from '../components/Avatar';
-import { PlaylistCover } from '../components/PlaylistCover';
+import { PlaylistCover, useCustomCover } from '../components/PlaylistCover';
+import { PlaylistMenu } from '../components/PlaylistMenu';
 import {
   PLAYLIST_ROW_HEIGHT,
   PlaylistSongRow,
@@ -32,8 +34,10 @@ import { useTabBarSpace } from '../navigation/GlassTabBar';
 import type { PlaylistsStackParamList } from '../navigation/PlaylistsStack';
 import { usePlayerStore } from '../store/playerStore';
 import { usePlaylistStore } from '../store/playlistStore';
+import { useToastStore } from '../store/toastStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
+import { behindWhite, shiftHex, withAlpha } from '../utils/color';
 import { formatTotalTime } from '../utils/format';
 
 type Props = NativeStackScreenProps<PlaylistsStackParamList, 'Playlist'>;
@@ -41,18 +45,30 @@ type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 // ─── Sizes ──────────────────────────────────────────────────────────────────
 const BAR_HEIGHT = 76; // the top bar, below the status bar
-const ROUND_BUTTON = 44; // back and search buttons
+const ROUND_BUTTON = 44; // the back and ⋮ buttons
 const PLAY_SIZE = 52; // the big play button
+const BAR_GAP = 10; // between the buttons on the right of the top bar
 const SIDE = 20; // left/right padding
-// The top bar's tint once the cover is gone: mostly solid purple, with a
-// little of the blurred list showing through.
-const HEADER_TINT = 'rgba(52, 22, 96, 0.8)';
+// The light at the top of the page if the cover has no colour of its own.
+const DEFAULT_LIGHT = '#6A2BB0';
 
 // The page for one playlist. It gets only the playlist id from navigation
 // and loads the playlist itself.
 export function PlaylistScreen({ route, navigation }: Props) {
   const { playlistId } = route.params;
-  const { playlist, loading, error } = usePlaylist(playlistId);
+  const { playlist: loaded, loading, error } = usePlaylist(playlistId);
+  // The name and the public setting come from the list of playlists, so a
+  // change shows here at once, without loading all the songs again.
+  const listed = usePlaylistStore(state =>
+    state.list.find(p => p.id === playlistId),
+  );
+  const playlist = useMemo(
+    () =>
+      loaded && listed
+        ? { ...loaded, name: listed.name, isPublic: listed.isPublic }
+        : loaded,
+    [loaded, listed],
+  );
 
   if (loading || !playlist) {
     return (
@@ -73,6 +89,11 @@ export function PlaylistScreen({ route, navigation }: Props) {
     <PlaylistView
       playlist={playlist}
       onBack={navigation.goBack}
+      onDeleted={() => {
+        // Only if this page is still there: you may have gone back already.
+        const { routes } = navigation.getState();
+        if (routes.some(r => r.key === route.key)) navigation.goBack();
+      }}
       onEditCover={() =>
         navigation.navigate('EditCover', { playlistId: playlist.id })
       }
@@ -83,15 +104,23 @@ export function PlaylistScreen({ route, navigation }: Props) {
 function PlaylistView({
   playlist,
   onBack,
+  onDeleted,
   onEditCover,
 }: {
   playlist: PlaylistWithSongs;
   onBack: () => void;
+  onDeleted: () => void;
   onEditCover: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const tabBarSpace = useTabBarSpace();
+
+  // The page is lit in the background colour of the cover, so it changes along
+  // when you pick another one in the editor.
+  const light = behindWhite(
+    useCustomCover(playlist.id)?.background ?? DEFAULT_LIGHT,
+  );
 
   // ── Player state ──
   const currentId = usePlayerStore(state => state.current?.id);
@@ -100,19 +129,22 @@ function PlaylistView({
   const shuffle = usePlayerStore(state => state.shuffle);
   const togglePlay = usePlayerStore(state => state.togglePlay);
   const toggleShuffle = usePlayerStore(state => state.toggleShuffle);
-  const playList = usePlayerStore(state => state.playList);
-  // Plays this playlist, from one song or (without index) from the start.
+  const playPlaylist = usePlayerStore(state => state.playPlaylist);
+  // Plays this playlist, from one song or (without index) from the top.
   const play = useCallback(
     (index?: number) => {
-      playList(playlist.songs, playlist.id, index);
+      playPlaylist(playlist.songs, playlist.id, index);
       usePlaylistStore.getState().countPlay(playlist.id); // for "Most used"
     },
-    [playList, playlist],
+    [playPlaylist, playlist],
   );
   // Only this playlist's button shows "pause", and only while it plays.
   const isThisPlaying = sourceId === playlist.id && isPlaying;
 
-  const onPlayPress = () => (sourceId === playlist.id ? togglePlay() : play());
+  // Pause while it plays. Play always starts the playlist from the top, like
+  // the button on the Queue page; to carry on where you paused, there's the
+  // Now Playing pill.
+  const onPlayPress = () => (isThisPlaying ? togglePlay() : play());
 
   // useCallback keeps the same function between renders, so the memo'd
   // rows don't all re-render when something unrelated changes.
@@ -126,6 +158,25 @@ function PlaylistView({
     (song: Song, anchor: MenuAnchor) => setMenu({ song, anchor }),
     [],
   );
+
+  const removeSong = (song: Song) => {
+    usePlaylistStore.getState().setSong(playlist.id, song.id, false);
+    // Also out of the round, if this playlist is playing.
+    usePlayerStore.getState().leaveOut(song.id, playlist.id);
+    useToastStore.getState().showToast({
+      name: song.title,
+      message: 'has been removed from',
+      target: playlist.name,
+    });
+  };
+
+  // ── The playlist's own menu (the ⋮ in the top bar) ──
+  const kebab = useRef<ComponentRef<typeof View>>(null);
+  const [ownMenu, setOwnMenu] = useState<MenuAnchor | null>(null);
+  const openOwnMenu = () =>
+    kebab.current?.measureInWindow((x, y, w, height) =>
+      setOwnMenu({ x, y, width: w, height }),
+    );
 
   // ── Layout numbers the animations need ──
   const barBottom = insets.top + BAR_HEIGHT; // where the top bar ends
@@ -190,19 +241,28 @@ function PlaylistView({
     [titleTop - barBottom - 70, titleTop - barBottom - 10],
     [1, 0],
   );
-  // The search button makes way for the play button.
-  const searchOpacity = range([0, 60], [1, 0]);
-
   // The play button scrolls with the page until it reaches the top bar,
   // then stays there: it moves up exactly as much as the page, but no more.
   const playTravel = playTop === null ? 0 : playTop - playStickyTop;
   const playTranslate = range([0, Math.max(1, playTravel)], [0, -playTravel]);
 
+  // Just before it gets there it moves aside, to the left of the ⋮ button.
+  const aside = playlist.editable ? ROUND_BUTTON + BAR_GAP : 0;
+  const playAside = range(
+    [Math.max(0, playTravel - 110), Math.max(1, playTravel - 50)],
+    [0, -aside],
+  );
+
   const header = (
     <View>
-      {/* Purple glow at the top of the page; it scrolls away with it. */}
+      {/* A light from above in the cover's colour; it scrolls away with the
+          page. */}
       <LinearGradient
-        colors={['#5B2391', 'rgba(52, 22, 96, 0.55)', 'rgba(11, 7, 20, 0)']}
+        colors={[
+          light,
+          withAlpha(shiftHex(light, -0.4), 0.6),
+          withAlpha(colors.background, 0),
+        ]}
         locations={[0, 0.5, 1]}
         style={[styles.glow, { height: titleTop + 220 }]}
       />
@@ -211,12 +271,12 @@ function PlaylistView({
       <Animated.View style={[styles.coverWrap, coverStyle]}>
         <View style={styles.coverShadow}>
           <PlaylistCover playlist={playlist} size={coverSize} radius={28} />
-          {/* A small pen in the corner: opens the cover editor. */}
+          {/* A small pen in the corner: opens the editor (name and cover). */}
           <Pressable
             onPress={onEditCover}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Edit cover"
+            accessibilityLabel="Edit playlist"
             style={({ pressed }) => [
               styles.editCover,
               pressed && styles.pressed,
@@ -258,7 +318,6 @@ function PlaylistView({
       >
         <ActionIcon icon="arrow-down-circle-outline" label="Download" />
         <ActionIcon icon="plus-circle-outline" label="Add to library" />
-        <ActionIcon icon="dots-vertical" label="More options" />
         <View style={styles.flex} />
         <Pressable
           onPress={toggleShuffle}
@@ -297,6 +356,7 @@ function PlaylistView({
               song={item}
               index={index}
               isCurrent={sourceId === playlist.id && item.id === currentId}
+              isPlaying={isThisPlaying}
               onPress={onSongPress}
               onMorePress={onMorePress}
             />
@@ -319,7 +379,8 @@ function PlaylistView({
         style={[styles.bar, { paddingTop: insets.top, height: barBottom }]}
         pointerEvents="box-none"
       >
-        {/* Frosted glass: the list blurred behind, a purple tint on top. */}
+        {/* Frosted glass: the list blurred behind, a tint in the same
+            colour as the light on top. */}
         <Animated.View
           style={[styles.barBackground, { opacity: barBackgroundOpacity }]}
         >
@@ -330,7 +391,13 @@ function PlaylistView({
             blurMethod="dimezisBlurView"
             blurTarget={listTarget}
           />
-          <View style={[StyleSheet.absoluteFill, styles.barTint]} />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              // Mostly solid, with a little of the blurred list showing.
+              { backgroundColor: withAlpha(shiftHex(light, -0.4), 0.85) },
+            ]}
+          />
         </Animated.View>
         <Pressable
           onPress={onBack}
@@ -372,21 +439,29 @@ function PlaylistView({
           </View>
         </Animated.View>
 
-        <Animated.View style={{ opacity: searchOpacity }}>
+        {/* ⋮ stays in the corner while you scroll. Playlists you can't change
+            (someone else's, smart ones) don't have it. */}
+        {playlist.editable && (
           <Pressable
-            hitSlop={8}
+            ref={kebab}
+            onPress={openOwnMenu}
+            hitSlop={4}
             accessibilityRole="button"
-            accessibilityLabel="Search in playlist"
-            style={styles.roundButton}
+            accessibilityLabel="Playlist options"
+            style={({ pressed }) => [
+              styles.roundButton,
+              styles.kebab,
+              pressed && styles.pressed,
+            ]}
           >
             <View style={styles.roundBackground} />
             <MaterialCommunityIcons
-              name="magnify"
+              name="dots-vertical"
               size={24}
               color={colors.textPrimary}
             />
           </Pressable>
-        </Animated.View>
+        )}
       </View>
 
       {/* ── The play button: scrolls with the page, then sticks to the bar ── */}
@@ -394,7 +469,13 @@ function PlaylistView({
         <Animated.View
           style={[
             styles.playWrap,
-            { top: playTop, transform: [{ translateY: playTranslate }] },
+            {
+              top: playTop,
+              transform: [
+                { translateY: playTranslate },
+                { translateX: playAside },
+              ],
+            },
           ]}
         >
           <Pressable
@@ -425,6 +506,13 @@ function PlaylistView({
         song={menu?.song ?? null}
         anchor={menu?.anchor ?? null}
         onClose={() => setMenu(null)}
+        onRemove={playlist.editable ? removeSong : undefined}
+      />
+      <PlaylistMenu
+        playlist={playlist}
+        anchor={ownMenu}
+        onClose={() => setOwnMenu(null)}
+        onDeleted={onDeleted}
       />
     </View>
   );
@@ -560,9 +648,6 @@ const styles = StyleSheet.create({
     // background (otherwise empty areas blur to nothing).
     backgroundColor: colors.background,
   },
-  barTint: {
-    backgroundColor: HEADER_TINT,
-  },
   barBackground: {
     ...StyleSheet.absoluteFill,
     overflow: 'hidden',
@@ -574,6 +659,9 @@ const styles = StyleSheet.create({
     height: ROUND_BUTTON,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  kebab: {
+    marginLeft: BAR_GAP,
   },
   roundBackground: {
     ...StyleSheet.absoluteFill,
@@ -587,7 +675,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginLeft: 6,
-    marginRight: PLAY_SIZE - ROUND_BUTTON + 12, // keep clear of the play button
+    marginRight: PLAY_SIZE + 14, // keep clear of the play button
   },
   barTitleText: {
     flex: 1,

@@ -118,6 +118,7 @@ export const likedPlaylist = (
   playCount: 0,
   coverArt: null,
   pinned: true,
+  isPublic: false,
   editable: true,
 });
 

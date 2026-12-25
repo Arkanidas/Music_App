@@ -19,7 +19,7 @@ const PAGES_WITHOUT_PILL = ['Login'];
 
 // iOS shows these pages above the whole app, so there the pill needs its own
 // layer on top of them. On Android, coming after the pages is enough.
-const PAGES_ABOVE_APP = ['AddToPlaylist'];
+const PAGES_ABOVE_APP = ['AddToPlaylist', 'NewPlaylist', 'AddSongs'];
 
 const KEYBOARD_GAP = 8; // space between the pill and an open keyboard
 

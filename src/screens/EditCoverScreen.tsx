@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CategoryTabs } from '../components/CategoryTabs';
 import { ColorPicker } from '../components/ColorPicker';
 import { CoverPreview } from '../components/CoverPreview';
+import { IconInput } from '../components/IconInput';
 import { SpotlightBackground } from '../components/SpotlightBackground';
 import { PillSwitch } from '../components/PillSwitch';
 import {
@@ -24,10 +25,12 @@ import {
   iconsForTab,
   IconTab,
 } from '../data/coverOptions';
+import { useFormSave } from '../hooks/useFormSave';
 import { usePlaylist } from '../hooks/usePlaylist';
 import { usePillSpace } from '../navigation/GlassTabBar';
 import type { PlaylistsStackParamList } from '../navigation/PlaylistsStack';
 import { useCoverStore } from '../store/coverStore';
+import { usePlaylistStore } from '../store/playlistStore';
 import { colors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<PlaylistsStackParamList, 'EditCover'>;
@@ -46,9 +49,10 @@ const GAP = 12; // space between tiles
 const PANEL_MARGIN = 12; // space between the panel and the screen edges
 const PANEL_PADDING = 14; // space inside the panel
 
-// The page for designing a playlist cover: a preview at the top, a switch
-// between Background and Icon, and one panel below that lists the choices
-// for whichever is active. Nothing is changed until you tap Save.
+// The page for editing a playlist: a preview of the cover at the top, a field
+// for the name, a switch between Background and Icon, and one panel below that
+// lists the choices for whichever is active. Nothing is changed until you tap
+// Save.
 export function EditCoverScreen({ route, navigation }: Props) {
   const { playlistId } = route.params;
   const insets = useSafeAreaInsets();
@@ -68,15 +72,46 @@ export function EditCoverScreen({ route, navigation }: Props) {
   const [tab, setTab] = useState<Tab>('icon');
   const [iconTab, setIconTab] = useState<IconTab>(ICON_TABS[0]);
 
-  const save = () => {
-    saveCover(playlistId, { background, iconId });
-    navigation.goBack();
+  // The name. Liked Songs and other people's playlists keep theirs.
+  const listed = usePlaylistStore(state =>
+    state.list.find(p => p.id === playlistId),
+  );
+  const canRename = listed?.editable ?? false;
+  const oldName = listed?.name ?? '';
+  const [name, setName] = useState(oldName);
+  const title = name.trim();
+  const { saving, save } = useFormSave();
+  const canSave = !saving && (!canRename || title !== '');
+
+  const onSave = () => {
+    const newCover =
+      background !== (saved?.background ?? null) ||
+      iconId !== (saved?.iconId ?? null);
+    const keepCover = () => {
+      if (newCover) saveCover(playlistId, { background, iconId });
+    };
+    if (!canRename || title === oldName) {
+      keepCover();
+      navigation.goBack();
+      return;
+    }
+    // A new name has to wait for the Pi.
+    save({
+      name: title,
+      work: async () => {
+        await usePlaylistStore.getState().rename(playlistId, title);
+        keepCover();
+      },
+      done: 'has been saved',
+      failed: "couldn't be saved on the Pi",
+    });
   };
 
   // Tile size: the panel's inner width split into 4 columns with gaps.
   const panelInner = width - PANEL_MARGIN * 2 - PANEL_PADDING * 2;
   const tileSize = (panelInner - GAP * (COLUMNS - 1)) / COLUMNS;
-  const previewSize = Math.min(width * 0.6, 260);
+  // A bit smaller when the name field needs room too.
+  const previewSize = Math.min(width * (canRename ? 0.48 : 0.6), 260);
 
   return (
     <View style={styles.screen}>
@@ -97,17 +132,23 @@ export function EditCoverScreen({ route, navigation }: Props) {
         >
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
-        <Text style={styles.title}>Edit cover</Text>
+        <Text style={styles.title}>
+          {canRename ? 'Edit playlist' : 'Edit cover'}
+        </Text>
         <Pressable
-          onPress={save}
+          onPress={onSave}
+          disabled={!canSave}
           hitSlop={8}
           accessibilityRole="button"
+          accessibilityState={{ disabled: !canSave }}
           style={({ pressed }) => [
             styles.textButton,
             pressed && styles.pressed,
           ]}
         >
-          <Text style={styles.saveText}>Save</Text>
+          <Text style={[styles.saveText, !canSave && styles.saveOff]}>
+            Save
+          </Text>
         </Pressable>
       </View>
 
@@ -132,8 +173,21 @@ export function EditCoverScreen({ route, navigation }: Props) {
         </View>
       </View>
 
+      {/* ── Name ── */}
+      {canRename && (
+        <View style={styles.name}>
+          <IconInput
+            icon="pencil-outline"
+            label="Playlist name"
+            placeholder="Give your playlist a name"
+            value={name}
+            onChange={setName}
+          />
+        </View>
+      )}
+
       {/* ── Background / Icon switch ── */}
-      <View style={styles.switchWrap}>
+      <View style={[styles.switchWrap, canRename && styles.switchCloser]}>
         <PillSwitch options={TABS} selected={tab} onSelect={setTab} />
       </View>
 
@@ -144,6 +198,7 @@ export function EditCoverScreen({ route, navigation }: Props) {
           <ScrollView
             key="background"
             contentContainerStyle={styles.colorContent}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             <ColorPicker
@@ -209,6 +264,8 @@ function OptionGrid<T extends CoverIcon>({
       numColumns={COLUMNS}
       columnWrapperStyle={styles.gridRow}
       contentContainerStyle={styles.grid}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
       renderItem={({ item }) => {
         const selected = item.id === selectedId;
@@ -284,6 +341,9 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
   },
+  saveOff: {
+    opacity: 0.4,
+  },
   saveText: {
     color: colors.textPrimary,
     fontSize: 16,
@@ -299,13 +359,20 @@ const styles = StyleSheet.create({
     shadowRadius: 30,
     shadowOffset: { width: 0, height: 12 },
   },
+  name: {
+    marginTop: 8,
+    marginHorizontal: PANEL_MARGIN,
+  },
   switchWrap: {
     marginTop: 24,
     marginHorizontal: 40,
   },
+  switchCloser: {
+    marginTop: 0, // the name field already leaves room below it
+  },
   panel: {
     flex: 1, // fills the rest of the screen
-    marginTop: 24,
+    marginTop: 16,
     marginHorizontal: PANEL_MARGIN,
     borderRadius: 32,
     overflow: 'hidden',

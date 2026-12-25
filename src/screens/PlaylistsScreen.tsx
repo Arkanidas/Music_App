@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ComponentRef, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -9,15 +9,13 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { CommonActions, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistRow, PlaylistTile } from '../components/PlaylistItems';
 import { SortMenu, SortOption } from '../components/SortMenu';
-import { useAddToPlaylist } from '../hooks/useAddToPlaylist';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
 import type { PlaylistsStackParamList } from '../navigation/PlaylistsStack';
-import { usePlayerStore } from '../store/playerStore';
 import { usePlaylists } from '../store/playlistStore';
 import { colors } from '../theme/colors';
 import { Playlist } from '../types/music';
@@ -186,31 +184,17 @@ export function PlaylistsScreen() {
   );
 }
 
-// The round + at the top right: adds the song that's playing to playlists.
-// The "Add to playlist" page grows out of it, like the player grows out of
-// the Now Playing pill.
+// The round + at the top right: makes a new playlist.
 function AddButton() {
-  const button = useRef<ComponentRef<typeof View>>(null);
-  const addToPlaylist = useAddToPlaylist();
-  const open = () =>
-    button.current?.measureInWindow((x, y, w, h) =>
-      addToPlaylist(usePlayerStore.getState().current, {
-        x,
-        y,
-        width: w,
-        height: h,
-      }),
-    );
+  const navigation = useNavigation();
   return (
     <Pressable
-      ref={button}
-      onPress={open}
+      onPress={() => navigation.dispatch(CommonActions.navigate('NewPlaylist'))}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel="Add the current song to a playlist"
+      accessibilityLabel="New playlist"
       style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
     >
-      {/* The same purple the page starts with as it grows. */}
       <LinearGradient
         colors={['#7C3AED', '#3C186E']}
         start={{ x: 0, y: 0 }}

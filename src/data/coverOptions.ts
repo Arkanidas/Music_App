@@ -53,6 +53,29 @@ export function shadeColor(h: Hue, row: number, column: number) {
   return hslToHex(h.hue, saturation, SHADE_LIGHTNESS[column]);
 }
 
+// The 12 colours on the "New playlist" page: one good shade of most hues, by
+// the hue's name and the shade's column. They come from the same grid, so
+// "Edit cover" recognises them later.
+export const QUICK_COLORS = (
+  [
+    ['Violet', 3],
+    ['Magenta', 3],
+    ['Pink', 2],
+    ['Red', 3],
+    ['Orange', 3],
+    ['Amber', 3],
+    ['Green', 4],
+    ['Teal', 4],
+    ['Cyan', 3],
+    ['Blue', 3],
+    ['Indigo', 4],
+    ['Grey', 4],
+  ] as const
+).map(([name, column]) => ({
+  name,
+  hex: shadeColor(HUES.find(h => h.name === name)!, 0, column),
+}));
+
 // Finds where a saved colour is in the palette, so reopening the editor
 // selects the right hue and shade again. null if it isn't in the palette.
 export function findShade(hex: string | null) {

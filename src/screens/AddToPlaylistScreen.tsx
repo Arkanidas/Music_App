@@ -5,9 +5,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
-import { BubbleReveal, playlistAnchor } from '../components/BubbleReveal';
 import { PlaylistCover } from '../components/PlaylistCover';
-import { useBubbleClose } from '../hooks/useBubbleClose';
 import { usePillSpace } from '../navigation/GlassTabBar';
 import type { RootStackParamList } from '../navigation/RootStack';
 import {
@@ -24,18 +22,16 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AddToPlaylist'>;
 const SIDE = 20;
 
 // Pick the playlists a song should be in, like Spotify's "Add to playlist".
-// From a song's menu it appears at once; from the + on the Playlists page it
-// grows out of the button and shrinks back into it.
+// Opened from a song's menu.
 //  • At the top, "Already saved in": the playlists that have the song. Below
 //    a dashed line, all the others.
 //  • A ⊕ adds the song, and turns into a check mark. Tapping a check mark
 //    takes the song out again. Nothing is saved until "Done".
 //  • Cancel or the back gesture closes the page without saving.
 export function AddToPlaylistScreen({ navigation, route }: Props) {
-  const { song, grow } = route.params;
+  const { song } = route.params;
   const insets = useSafeAreaInsets();
   const pillSpace = usePillSpace();
-  const { closing, onClosed } = useBubbleClose(grow);
   const showToast = useToastStore(state => state.showToast);
   const allPlaylists = usePlaylists();
 
@@ -56,9 +52,7 @@ export function AddToPlaylistScreen({ navigation, route }: Props) {
   const [before] = useState(
     () =>
       new Set(
-        song
-          ? playlists.filter(p => isInPlaylist(p.id, song.id)).map(p => p.id)
-          : [],
+        playlists.filter(p => isInPlaylist(p.id, song.id)).map(p => p.id),
       ),
   );
   // …and the ones that are ticked now.
@@ -92,7 +86,6 @@ export function AddToPlaylistScreen({ navigation, route }: Props) {
   const hasChanges = added.length + removed.length > 0;
 
   const save = () => {
-    if (!song || closing) return;
     const { setSong } = usePlaylistStore.getState();
     added.forEach(p => setSong(p.id, song.id, true));
     removed.forEach(p => setSong(p.id, song.id, false));
@@ -102,7 +95,7 @@ export function AddToPlaylistScreen({ navigation, route }: Props) {
     navigation.goBack();
   };
 
-  const page = (
+  return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <LinearGradient
         colors={[colors.backgroundTop, colors.background]}
@@ -125,60 +118,44 @@ export function AddToPlaylistScreen({ navigation, route }: Props) {
         <Text style={styles.heading}>Add to playlist</Text>
         {/* Done is dimmed until something is different. */}
         <View style={[styles.topBarSide, styles.topBarRight]}>
-          {song && (
-            <Pressable
-              onPress={save}
-              disabled={!hasChanges}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !hasChanges }}
-              style={({ pressed }) => pressed && styles.pressed}
-            >
-              <Text style={[styles.done, !hasChanges && styles.doneOff]}>
-                Done
-              </Text>
-            </Pressable>
-          )}
+          <Pressable
+            onPress={save}
+            disabled={!hasChanges}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !hasChanges }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text style={[styles.done, !hasChanges && styles.doneOff]}>
+              Done
+            </Text>
+          </Pressable>
         </View>
       </View>
 
-      {!song ? (
-        <Text style={styles.empty}>
-          Play a song first, then you can add it to your playlists here.
-        </Text>
-      ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={playlist => playlist.id}
-          extraData={ticked} // redraw the rows when the marks change
-          stickySectionHeadersEnabled={false}
-          contentContainerStyle={{ paddingBottom: pillSpace }}
-          showsVerticalScrollIndicator={false}
-          renderSectionHeader={({ section }) =>
-            section.key === 'saved' ? (
-              <Text style={styles.label}>Already saved in</Text>
-            ) : (
-              <DashedLine />
-            )
-          }
-          renderItem={({ item }) => (
-            <PlaylistChoice
-              playlist={item}
-              selected={ticked.has(item.id)}
-              onPress={() => toggle(item.id)}
-            />
-          )}
-        />
-      )}
+      <SectionList
+        sections={sections}
+        keyExtractor={playlist => playlist.id}
+        extraData={ticked} // redraw the rows when the marks change
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={{ paddingBottom: pillSpace }}
+        showsVerticalScrollIndicator={false}
+        renderSectionHeader={({ section }) =>
+          section.key === 'saved' ? (
+            <Text style={styles.label}>Already saved in</Text>
+          ) : (
+            <DashedLine />
+          )
+        }
+        renderItem={({ item }) => (
+          <PlaylistChoice
+            playlist={item}
+            selected={ticked.has(item.id)}
+            onPress={() => toggle(item.id)}
+          />
+        )}
+      />
     </View>
-  );
-
-  return grow ? (
-    <BubbleReveal closing={closing} onClosed={onClosed} anchor={playlistAnchor}>
-      {page}
-    </BubbleReveal>
-  ) : (
-    page
   );
 }
 
@@ -276,14 +253,6 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 18,
     fontWeight: '700',
-  },
-  empty: {
-    color: colors.textSecondary,
-    fontSize: 16,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginTop: 120,
-    paddingHorizontal: 40,
   },
   label: {
     color: colors.textPrimary,

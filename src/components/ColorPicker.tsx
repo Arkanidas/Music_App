@@ -50,6 +50,7 @@ export function ColorPicker({ selected, onSelect, width }: Props) {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         // A ScrollView grows to fill free space by default; this one should
         // stay as tall as its circles, so the shades get the extra room.
         style={styles.hueRow}

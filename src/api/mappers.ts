@@ -103,6 +103,7 @@ export function toPlaylist(
     playCount: 0, // counted on the phone, see playlistStore.ts
     coverArt: playlist.coverArt || null,
     pinned: false,
+    isPublic: !!playlist.public,
     editable:
       owner.toLowerCase() === username.toLowerCase() && !playlist.readonly,
   };

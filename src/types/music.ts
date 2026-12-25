@@ -49,5 +49,6 @@ export type Playlist = {
   playCount: number; // how often it was played on this phone (used by "Most used")
   coverArt: string | null;
   pinned: boolean; // pinned playlists stay at the top, like Liked Songs in Spotify
+  isPublic: boolean; // can the other users on the Pi see it?
   editable: boolean; // false for other users' playlists and smart playlists
 };

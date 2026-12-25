@@ -21,12 +21,12 @@ import {
   View,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { useEqualizer } from '../hooks/useEqualizer';
 import { usePlayerStore } from '../store/playerStore';
 import { colors } from '../theme/colors';
 import { shorten } from '../utils/format';
 import { bubbleAnchor } from './BubbleReveal';
 import { CoverImage } from './CoverImage';
+import { Equalizer } from './Equalizer';
 import { ProgressRing } from './ProgressRing';
 
 export const PILL_HEIGHT = 56;
@@ -365,7 +365,9 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
               <ProgressRing size={RING} />
               <SpinningCover isPlaying={isPlaying} source={current.coverArt} />
             </View>
-            <Equalizer isPlaying={isPlaying} songId={current.id} />
+            <View style={styles.equalizer}>
+              <Equalizer isPlaying={isPlaying} songId={current.id} />
+            </View>
           </Pressable>
 
           {/* Closed: the text. While open it fades out underneath the
@@ -464,29 +466,6 @@ function SpinningCover({
   );
 }
 
-// ─── The 4 equalizer bars ──────────────────────────────────────────────────
-function Equalizer({
-  isPlaying,
-  songId,
-}: {
-  isPlaying: boolean;
-  songId: string;
-}) {
-  const levels = useEqualizer(isPlaying, songId);
-  return (
-    <View style={styles.eq}>
-      {levels.map((level, i) => (
-        // Each bar is full height and squashed from the bottom (scaleY),
-        // which the phone can animate without involving JavaScript.
-        <Animated.View
-          key={i}
-          style={[styles.eqBar, { transform: [{ scaleY: level }] }]}
-        />
-      ))}
-    </View>
-  );
-}
-
 // ─── One of ⏮ ⏯ ⏭ ─────────────────────────────────────────────────────────
 function ControlButton({
   icon,
@@ -575,20 +554,8 @@ const styles = StyleSheet.create({
     width: COVER,
     height: COVER,
   },
-  eq: {
-    width: 18,
-    height: 18,
+  equalizer: {
     marginLeft: 10,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-  },
-  eqBar: {
-    width: 3,
-    height: 18,
-    borderRadius: 1.5,
-    backgroundColor: colors.accentLight,
-    transformOrigin: 'bottom', // squash towards the bottom, not the middle
   },
   text: {
     marginLeft: 10,

@@ -55,6 +55,7 @@ export function CategoryTabs<T extends string>({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.row}
     >
       {categories.map(category => {

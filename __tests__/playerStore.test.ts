@@ -108,3 +108,70 @@ test('shuffle only mixes the songs still to come', () => {
   expect(ids(store().queue).slice(0, 2)).toBe('AB');
   expect([...ids(store().queue)].sort().join('')).toBe('ABCD');
 });
+
+test('a playlist starts at the top and goes round', () => {
+  store().playPlaylist(songs('XYZ'), 'list');
+  expect(store().current?.id).toBe('X');
+  store().skipNext();
+  store().skipNext();
+  expect(store().current?.id).toBe('Z');
+  expect(after()).toBe('X');
+  store().finishSong();
+  expect(store()).toMatchObject({ isPlaying: true, current: { id: 'X' } });
+  expect(ids(store().upNext)).toBe('YZ');
+});
+
+test('a song in the middle of a playlist: the songs above it come round too', () => {
+  store().playList(songs('Q'), 'song-Q'); // must not end up in the round
+  store().playPlaylist(songs('XYXZ'), 'list', 3); // X is in it twice
+  expect(after()).toBe('X');
+  store().skipNext();
+  expect(store().current?.id).toBe('X');
+  expect(ids(store().upNext)).toBe('YZ');
+  store().playPlaylist(songs('XYZ'), 'list', 1);
+  store().stepBack();
+  expect(store().current?.id).toBe('X');
+  store().stepBack(); // the top: stays there
+  expect(store().current?.id).toBe('X');
+  store().playPlaylist([], 'empty');
+  expect(store().sourceId).toBe('list');
+});
+
+test('picking another song or your queue leaves the playlist', () => {
+  store().playPlaylist(songs('XY'), 'list');
+  store().playList(songs('Q'), 'song-Q');
+  expect(after()).toBeUndefined();
+  store().skipNext();
+  expect(store()).toMatchObject({ isPlaying: false, current: { id: 'Q' } });
+  store().playPlaylist(songs('XY'), 'list');
+  store().startQueue('D');
+  expect(after()).toBeUndefined();
+  expect(ids(store().queue)).toBe('ABCD');
+});
+
+test('a shuffled playlist: the top song, then all the others', () => {
+  store().toggleShuffle();
+  store().playPlaylist(songs('VWXYZ'), 'list');
+  expect(store().current?.id).toBe('V');
+  expect([...ids(store().upNext)].sort().join('')).toBe('WXYZ');
+});
+
+test('a song removed from the playing playlist does not come round again', () => {
+  store().playPlaylist(songs('XYZ'), 'list', 1);
+  store().leaveOut('X', 'other'); // not the playlist that's playing
+  expect(ids(store().history)).toBe('X');
+  store().leaveOut('X', 'list');
+  store().skipNext();
+  expect(store().current?.id).toBe('Z');
+  expect(after()).toBe('Y');
+  // The playing one plays on, but doesn't come round either.
+  store().leaveOut('Z', 'list');
+  expect(store().current?.id).toBe('Z');
+  store().skipNext();
+  expect(store().current?.id).toBe('Y');
+  expect(after()).toBe('Y');
+  store().leaveOut('Y', 'list'); // the last one: the music stops after it
+  expect(after()).toBeUndefined();
+  store().skipNext();
+  expect(store().isPlaying).toBe(false);
+});

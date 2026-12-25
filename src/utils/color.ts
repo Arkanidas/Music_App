@@ -46,3 +46,14 @@ export function withAlpha(hex: string, opacity: number) {
     .toString(16)
     .padStart(2, '0')}`.toUpperCase();
 }
+
+// Darkens a colour if it's too bright to put white text or icons on. How bright
+// a colour looks depends mostly on its green, and hardly on its blue.
+const MAX_BRIGHTNESS = 0.45; // 0 = black, 1 = white
+export function behindWhite(hex: string) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const brightness = 0.21 * r + 0.72 * g + 0.07 * b;
+  return brightness > MAX_BRIGHTNESS
+    ? shiftHex(hex, MAX_BRIGHTNESS / brightness - 1)
+    : hex;
+}

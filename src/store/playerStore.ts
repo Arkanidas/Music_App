@@ -15,6 +15,9 @@ import { shuffled } from '../utils/shuffle';
 //  • The main queue: what follows a song, album or playlist you picked
 //    anywhere else. It isn't shown on the Queue page.
 //
+// A playlist fills the main queue too, but goes round and round: after its last
+// song comes the first one again, until you pick something else.
+//
 // Picking a song somewhere else leaves your queue (which stays as it is);
 // the play button on the Queue page goes back into it.
 //
@@ -40,19 +43,31 @@ type PlayerState = {
   position: number; // seconds into the current song
   // Main queue: the songs played before the current one, oldest first.
   history: Song[];
+  // Main queue: start over after the last song, also with repeat off. On
+  // while a playlist plays.
+  loops: boolean;
+  // Main queue: the playing song, if it was removed from the playlist. It
+  // plays on, but doesn't come round again.
+  leftOut: string | null;
 
   togglePlay: () => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void; // off → all → one → off
   // Called when a song plays to its end: repeats it, or moves on.
   finishSong: () => void;
-  // Start playing a list of songs (a playlist), from `startIndex` if given.
+  // Start playing a list of songs (an artist, an album), from `startIndex` if given.
   playList: (songs: Song[], sourceId: string, startIndex?: number) => void;
+  // Plays a playlist, from the top or from the given place, and keeps going
+  // round until something else is picked.
+  playPlaylist: (songs: Song[], sourceId: string, startIndex?: number) => void;
   // Plays your queue, from the top or from the given song.
   startQueue: (songId?: string) => void;
   // Adds songs to the end of the main queue, unless something else than
   // `sourceId` was started in the meantime.
   addUpNext: (songs: Song[], sourceId: string) => void;
+  // Takes a song out of the main queue, if that's playing `sourceId`. For a
+  // song that was removed from the playlist. If it's playing now, it plays on.
+  leaveOut: (songId: string, sourceId: string) => void;
   playNext: (song: Song) => void; // play a song right after the current one
   addToQueue: (song: Song) => void; // put a song last in your queue
   removeFromQueue: (songId: string) => void;
@@ -86,6 +101,8 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   repeat: 'off',
   position: 0,
   history: [],
+  loops: false,
+  leftOut: null,
 
   // `set` merges the returned object into the state. Passing a function
   // gives you the current state, so the new value can depend on the old one.
@@ -144,6 +161,8 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
         upNext: withoutDoubles(rest, songs[start].id),
         isPlaying: true,
         sourceId,
+        loops: false,
+        leftOut: null,
         position: 0,
         // "Previous" goes back to what you played before, but not into your
         // queue: picking this song left it.
@@ -151,6 +170,33 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
           state.current && !isInQueue(state)
             ? [...state.history, state.current]
             : [],
+      };
+    }),
+
+  // The songs before the chosen one count as played. So "previous" goes to the
+  // one above it, and after the last song the whole playlist starts over.
+  playPlaylist: (songs, sourceId, startIndex = 0) =>
+    set(state => {
+      const current = songs[startIndex];
+      if (!current) return {};
+      const start = {
+        current,
+        sourceId,
+        isPlaying: true,
+        position: 0,
+        leftOut: null,
+      };
+      const others = withoutDoubles(songs, current.id);
+      if (state.shuffle) {
+        // The chosen song, then all the others in random order.
+        return { ...start, loops: true, history: [], upNext: shuffled(others) };
+      }
+      const before = withoutDoubles(songs.slice(0, startIndex), current.id);
+      return {
+        ...start,
+        loops: true,
+        history: before,
+        upNext: others.slice(before.length),
       };
     }),
 
@@ -168,6 +214,17 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
       if (state.sourceId !== sourceId || !state.current) return {};
       return {
         upNext: withoutDoubles([...state.upNext, ...songs], state.current.id),
+      };
+    }),
+
+  leaveOut: (songId, sourceId) =>
+    set(state => {
+      if (state.sourceId !== sourceId) return {};
+      const others = (list: Song[]) => list.filter(({ id }) => id !== songId);
+      return {
+        upNext: others(state.upNext),
+        history: others(state.history),
+        leftOut: state.current?.id === songId ? songId : state.leftOut,
       };
     }),
 
@@ -225,8 +282,8 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
 
   // In your queue: one place further. Otherwise the current song goes to the
   // history and the first song of the main queue plays.
-  // After the last song the music stops, unless repeat is on: then the list
-  // starts over.
+  // After the last song the music stops, unless repeat is on or a playlist is
+  // playing: then the list starts over.
   skipNext: () =>
     set(state => {
       if (isInQueue(state)) {
@@ -237,10 +294,8 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
       }
       const [next, ...rest] = state.upNext;
       if (!next) {
-        const played = state.current
-          ? [...state.history, state.current]
-          : state.history;
-        if (state.repeat === 'off' || played.length === 0) {
+        const played = withCurrent(state);
+        if (!startsOver(state) || played.length === 0) {
           return { isPlaying: false, position: 0 };
         }
         const [first, ...others] = played;
@@ -255,7 +310,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
         current: next,
         upNext: rest,
         position: 0,
-        history: state.current ? [...state.history, state.current] : [],
+        history: withCurrent(state),
       };
     }),
 
@@ -279,9 +334,10 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
       const previous = state.history[state.history.length - 1];
       if (!previous) return { position: 0 };
       // The current song goes back to the top of the main queue.
-      const upNext = state.current
-        ? [state.current, ...state.upNext]
-        : state.upNext;
+      const upNext =
+        state.current && state.current.id !== state.leftOut
+          ? [state.current, ...state.upNext]
+          : state.upNext;
       return {
         current: previous,
         history: state.history.slice(0, -1),
@@ -293,15 +349,23 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   setPosition: seconds => set({ position: seconds }),
 }));
 
+// Does the list start again after its last song?
+const startsOver = (state: PlayerState) =>
+  state.repeat !== 'off' || (state.loops && !isInQueue(state));
+
+// Main queue: the songs played so far, the current one included.
+const withCurrent = ({ history, current, leftOut }: PlayerState) =>
+  current && current.id !== leftOut ? [...history, current] : history;
+
 // The song that plays after the current one if nothing is pressed (null = the
 // music stops). The audio engine loads it early, so there's no gap.
 export function songAfter(state: PlayerState): Song | null {
-  const again = state.repeat !== 'off'; // the list starts over at the end
+  const again = startsOver(state);
   if (isInQueue(state)) {
     const { queue, nextIndex } = state;
     return queue[nextIndex] ?? (again ? queue[0] ?? null : null);
   }
-  return state.upNext[0] ?? (again ? state.history[0] ?? state.current : null);
+  return state.upNext[0] ?? (again ? withCurrent(state)[0] ?? null : null);
 }
 
 // Playing your queue at a certain place.
@@ -312,6 +376,7 @@ const queueAt = (queue: Song[], index: number) => ({
   position: 0,
   upNext: [], // the main queue is left behind
   history: [],
+  loops: false,
 });
 
 // Your queue after a change (a song moved, added or removed), with nextIndex

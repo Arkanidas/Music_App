@@ -320,17 +320,19 @@ const MAX_SAVED = 500; // songs; keeps the saved text small
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 function save() {
-  const { current, queue, upNext, nextIndex, ...rest } =
+  const { current, queue, upNext, history, nextIndex, ...rest } =
     usePlayerStore.getState();
-  const { sourceId, shuffle, repeat, position } = rest;
+  const { sourceId, shuffle, repeat, loops, position } = rest;
   const saved = {
     current,
     queue: queue.slice(0, MAX_SAVED),
     nextIndex,
     upNext: upNext.slice(0, MAX_SAVED),
+    history: history.slice(-MAX_SAVED), // the last ones
     sourceId,
     shuffle,
     repeat,
+    loops,
     position,
   };
   AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});

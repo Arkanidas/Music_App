@@ -16,16 +16,11 @@ export type Rect = { x: number; y: number; width: number; height: number };
 // The pill fills this in: `origin` is where it was when you tapped it (the
 // bubble grows from there), and `measure` finds where it is now (the bubble
 // shrinks back into it when the player closes).
-export type BubbleAnchor = {
+type BubbleAnchor = {
   origin: Rect | null;
   measure: ((done: (rect: Rect) => void) => void) | null;
 };
 export const bubbleAnchor: BubbleAnchor = { origin: null, measure: null };
-
-// The same for the "Add to playlist" page, which grows out of the + or ⋮
-// button that opened it. Those don't change size, so nothing is measured
-// again: it shrinks back to where it started.
-export const playlistAnchor: BubbleAnchor = { origin: null, measure: null };
 
 const OPEN_MS = 440;
 const CLOSE_MS = 300;
@@ -35,11 +30,9 @@ type Props = {
   children: ReactNode;
   closing: boolean; // true → shrink back into the pill, then onClosed
   onClosed: () => void;
-  anchor?: BubbleAnchor; // what it grows out of; normally the pill
 };
 
-// Opens a full page (the player, "Add to playlist") like a bubble bursting
-// out of a button. For the player, that button is the pill:
+// Opens the player like a bubble bursting out of the Now Playing pill:
 //  1. The pill "pops": a ring of light and a spray of droplets fly outwards
 //     from it, with a soft vibration.
 //  2. At the same moment the pill itself swells into a big rounded bubble
@@ -52,19 +45,14 @@ type Props = {
 // The bubble is a "window": a rounded view that clips what's inside it. The
 // player sits inside at its full size and stays still on screen while the
 // window around it grows, so it's revealed rather than stretched.
-export function BubbleReveal({
-  children,
-  closing,
-  onClosed,
-  anchor = bubbleAnchor,
-}: Props) {
+export function BubbleReveal({ children, closing, onClosed }: Props) {
   const { width: W, height: H } = useWindowDimensions();
 
   // Where the bubble grows from. If the player was opened some other way,
   // a pill-sized spot above the tab bar.
   const [from, setFrom] = useState<Rect>(
     () =>
-      anchor.origin ?? {
+      bubbleAnchor.origin ?? {
         x: (W - 240) / 2,
         y: H - 170,
         width: 240,
@@ -77,7 +65,7 @@ export function BubbleReveal({
 
   // ── Opening ──
   useEffect(() => {
-    anchor.origin = null; // used up
+    bubbleAnchor.origin = null; // used up
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
     Animated.parallel([
       Animated.timing(grow, {
@@ -94,7 +82,7 @@ export function BubbleReveal({
         useNativeDriver: true,
       }),
     ]).start();
-  }, [grow, pop, anchor]);
+  }, [grow, pop]);
 
   // ── Closing ──
   useEffect(() => {
@@ -108,15 +96,15 @@ export function BubbleReveal({
       }).start(() => onClosed());
     // Aim at where the pill is now (it may have changed width since).
     // While the bubble covers the screen, changing `from` doesn't move it.
-    if (anchor.measure) {
-      anchor.measure(rect => {
+    if (bubbleAnchor.measure) {
+      bubbleAnchor.measure(rect => {
         if (rect.width > 0) setFrom(rect);
         shrink();
       });
     } else {
       shrink();
     }
-  }, [closing, grow, onClosed, anchor]);
+  }, [closing, grow, onClosed]);
 
   // ── The window (the bubble) ──
   const left = grow.interpolate({
