@@ -84,13 +84,17 @@ export function PopupMenu({ anchor, onClose, children }: Props) {
   // menu always has room. It lines up with the button's right edge.
   const a = shown;
   const openUp = a.y + a.height / 2 > screen.height / 2;
+  // A button on the left has no room for that: there it lines up on the left.
+  const right = Math.max(EDGE, screen.width - (a.x + a.width));
+  const onLeft = right + MENU_WIDTH + EDGE > screen.width;
+  const side = onLeft ? 'left' : 'right';
   const position = {
-    right: Math.max(EDGE, screen.width - (a.x + a.width)),
+    ...(onLeft ? { left: Math.max(EDGE, a.x) } : { right }),
     ...(openUp
       ? { bottom: Math.max(EDGE, screen.height - a.y + GAP) }
       : { top: a.y + a.height + GAP }),
     // Grow out of the corner closest to the button.
-    transformOrigin: openUp ? 'bottom right' : 'top right',
+    transformOrigin: openUp ? `bottom ${side}` : `top ${side}`,
   } as const;
 
   const scale = progress.interpolate({
@@ -188,7 +192,95 @@ export function MenuItem({
   );
 }
 
+// A question in place of the rows, before something is deleted.
+export function MenuQuestion({
+  title,
+  text,
+  action,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  text: string;
+  action: string; // on the red button
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <View style={styles.question}>
+      <Text style={styles.questionTitle}>{title}</Text>
+      <Text style={styles.questionText}>{text}</Text>
+      <View style={styles.buttons}>
+        <QuestionButton label="Cancel" onPress={onCancel} />
+        <QuestionButton label={action} onPress={onConfirm} danger />
+      </View>
+    </View>
+  );
+}
+
+function QuestionButton({
+  label,
+  onPress,
+  danger = false,
+}: {
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.button,
+        danger && styles.buttonDanger,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  question: {
+    padding: 14,
+  },
+  questionTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  questionText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 4,
+  },
+  buttons: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+  },
+  button: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  buttonDanger: {
+    backgroundColor: colors.remove,
+  },
+  buttonText: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.6,
+  },
   dim: {
     backgroundColor: 'rgba(6, 3, 12, 0.45)',
   },

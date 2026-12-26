@@ -125,3 +125,14 @@ export function streamUrl(songId: string, convert: boolean): string {
     ...(convert ? { format: 'mp3', maxBitRate: 320 } : { format: 'raw' }),
   })}`;
 }
+
+// The song to keep on the phone: always an mp3 of at most `bitrate` kbps, so
+// every phone can play it and it doesn't take more room than you chose.
+export const downloadUrl = (songId: string, bitrate: number): string => {
+  const login = currentLogin();
+  return `${login.address}/rest/stream?${encode(login, {
+    id: songId,
+    format: 'mp3',
+    maxBitRate: bitrate,
+  })}`;
+};

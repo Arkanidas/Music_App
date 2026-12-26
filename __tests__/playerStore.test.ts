@@ -1,4 +1,8 @@
-import { songAfter, usePlayerStore } from '../src/store/playerStore';
+import {
+  setPlayRules,
+  songAfter,
+  usePlayerStore,
+} from '../src/store/playerStore';
 import { Song } from '../src/types/music';
 
 // The rules of your queue and the main queue (see playerStore.ts).
@@ -10,6 +14,7 @@ const ids = (list: Song[]) => list.map(({ id }) => id).join('');
 const after = () => songAfter(store())?.id;
 
 beforeEach(() => {
+  setPlayRules({ canPlay: () => true });
   usePlayerStore.setState(usePlayerStore.getInitialState());
   songs('ABCD').forEach(store().addToQueue);
 });
@@ -174,4 +179,50 @@ test('a song removed from the playing playlist does not come round again', () =>
   expect(after()).toBeUndefined();
   store().skipNext();
   expect(store().isPlaying).toBe(false);
+});
+
+describe('without the Pi', () => {
+  const refuse = jest.fn();
+  const only = (downloaded: string) =>
+    setPlayRules({ canPlay: ({ id }) => downloaded.includes(id), refuse });
+  beforeEach(() => refuse.mockClear());
+
+  test('a playlist plays only its downloaded songs, round and round', () => {
+    only('WY');
+    store().playPlaylist(songs('VWXYZ'), 'list');
+    expect(store().current?.id).toBe('W');
+    expect(after()).toBe('Y');
+    store().skipNext();
+    expect(store().current?.id).toBe('Y');
+    store().stepBack();
+    expect(store().current?.id).toBe('W');
+    store().skipNext();
+    expect(after()).toBe('W');
+    store().skipNext();
+    expect(store().current?.id).toBe('W');
+    // The Pi is back: nothing was lost, and the order is still the same.
+    setPlayRules({ canPlay: () => true });
+    expect(ids(store().history) + 'W' + ids(store().upNext)).toBe('VWXYZ');
+  });
+
+  test('your queue passes over songs that are not downloaded', () => {
+    only('BD');
+    store().startQueue();
+    expect(store().current?.id).toBe('B');
+    expect(after()).toBe('D');
+    store().skipNext();
+    store().stepBack();
+    expect(store().current?.id).toBe('B');
+    expect(ids(store().queue)).toBe('ABCD');
+  });
+
+  test('a song that is not downloaded is refused, the music goes on', () => {
+    only('Y');
+    store().playPlaylist(songs('XY'), 'list');
+    store().playPlaylist(songs('XY'), 'list', 0);
+    store().playList(songs('Q'), 'song-Q');
+    store().startQueue('A');
+    expect(refuse).toHaveBeenCalledTimes(3);
+    expect(store()).toMatchObject({ isPlaying: true, current: { id: 'Y' } });
+  });
 });

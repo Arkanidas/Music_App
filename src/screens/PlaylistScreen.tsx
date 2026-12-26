@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaylistWithSongs } from '../api/library';
 import { Avatar } from '../components/Avatar';
+import { DownloadButton } from '../components/DownloadButton';
 import { PlaylistCover, useCustomCover } from '../components/PlaylistCover';
 import { PlaylistMenu } from '../components/PlaylistMenu';
 import {
@@ -316,7 +317,7 @@ function PlaylistView({
           )
         }
       >
-        <ActionIcon icon="arrow-down-circle-outline" label="Download" />
+        <DownloadButton playlist={playlist} />
         <ActionIcon icon="plus-circle-outline" label="Add to library" />
         <View style={styles.flex} />
         <Pressable
@@ -518,7 +519,7 @@ function PlaylistView({
   );
 }
 
-// A plain icon button in the action row. These don't do anything yet.
+// A plain icon button in the action row. It doesn't do anything yet.
 function ActionIcon({ icon, label }: { icon: IconName; label: string }) {
   return (
     <Pressable

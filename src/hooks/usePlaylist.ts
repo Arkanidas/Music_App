@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchPlaylist, LIKED_ID, PlaylistWithSongs } from '../api/library';
+import { updateDownload } from '../downloads/downloader';
+import { useDownloadsStore } from '../store/downloadsStore';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { usePlaylistStore } from '../store/playlistStore';
 
@@ -10,14 +12,11 @@ type Result = {
 };
 
 // Loads a playlist by id and re-loads when the id changes, or when the user
-// adds or removes a song in it.
+// adds or removes a song in it. A downloaded playlist shows at once, from the
+// phone, also when the Pi can't be reached.
 // Screens just call usePlaylist(id) and draw whatever comes back.
 export function usePlaylist(playlistId: string): Result {
-  const [result, setResult] = useState<Result>({
-    playlist: null,
-    loading: true,
-    error: false,
-  });
+  const [result, setResult] = useState<Result>(() => startWith(playlistId));
 
   // Goes up once the server has saved a change to this playlist.
   const edits = usePlaylistStore(state => state.revision[playlistId]);
@@ -31,12 +30,11 @@ export function usePlaylist(playlistId: string): Result {
     // Re-loading the same playlist keeps the old songs on screen meanwhile,
     // so the page doesn't blink.
     setResult(old =>
-      old.playlist?.id === playlistId
-        ? old
-        : { playlist: null, loading: true, error: false },
+      old.playlist?.id === playlistId ? old : startWith(playlistId),
     );
     fetchPlaylist(playlistId)
       .then(playlist => {
+        if (playlist) updateDownload(playlist);
         if (!cancelled) setResult({ playlist, loading: false, error: false });
       })
       .catch(() => {
@@ -52,4 +50,10 @@ export function usePlaylist(playlistId: string): Result {
   }, [playlistId, revision]);
 
   return result;
+}
+
+// What to show before the Pi has answered: the downloaded copy, if any.
+function startWith(playlistId: string): Result {
+  const playlist = useDownloadsStore.getState().playlists[playlistId] ?? null;
+  return { playlist, loading: playlist === null, error: false };
 }

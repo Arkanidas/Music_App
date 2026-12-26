@@ -6,14 +6,18 @@ import {
   setAudioModeAsync,
 } from 'expo-audio';
 import { AppState } from 'react-native';
-import { pingServer } from '../api/server';
+import { checkServer } from '../api/server';
 import { scrobble } from '../api/stats';
 import { coverUrl, streamUrl } from '../api/subsonic';
+import { forgetSong } from '../downloads/downloader';
+import { coverUri, songUri } from '../downloads/files';
 import { useHomeStore } from '../store/homeStore';
 import { songAfter, usePlayerStore } from '../store/playerStore';
 import { usePlaysStore } from '../store/playsStore';
+import { useServerStore } from '../store/serverStore';
 import { useToastStore } from '../store/toastStore';
 import { Song } from '../types/music';
+import { followOffline } from './offline';
 
 // Makes the sound. The player store says what should be playing; this file
 // makes the phone's audio player (expo-audio) do that, and reports back what
@@ -174,7 +178,10 @@ const describe = (song: Song) => ({
   title: song.title,
   artist: song.artist,
   albumTitle: song.album,
-  artworkUrl: (song.coverArt && coverUrl(song.coverArt, 300)) || undefined,
+  artworkUrl:
+    (song.coverArt &&
+      (coverUri(song.coverArt) ?? coverUrl(song.coverArt, 300))) ||
+    undefined,
 });
 
 // ─── The audio player → the store ───────────────────────────────────────────
@@ -243,7 +250,11 @@ const toConvert = new Set<string>();
 // File types Android and iOS don't support at all.
 const UNSUPPORTED = ['wma', 'ape', 'wv', 'dsf', 'dff', 'mpc', 'tta'];
 
+// The downloaded file if there is one, also when the Pi is reachable: that
+// saves the Pi and the Wi-Fi some work.
 function sourceOf(song: Song) {
+  const file = songUri(song.id);
+  if (file) return { uri: file, name: song.title };
   const convert =
     toConvert.has(song.id) || UNSUPPORTED.includes(song.suffix ?? '');
   return { uri: streamUrl(song.id, convert), name: song.title };
@@ -251,18 +262,28 @@ function sourceOf(song: Song) {
 
 // After an error the audio player is of no more use, so it's thrown away. If
 // the Pi still answers, the file itself must be the problem: try it again,
-// converted. Otherwise the connection is gone: pause where we are.
+// converted. Otherwise the connection is gone: go on with the next song that's
+// downloaded, or pause where we are.
 async function recover() {
   const song = usePlayerStore.getState().current;
   unload();
   if (!song) return;
-  const online = (await pingServer()) !== null;
+  await checkServer();
+  const online = useServerStore.getState().pingMs !== null;
+  // The downloaded file is broken: get it again, and stream it meanwhile. Only
+  // when the Pi answers, so a file is never thrown away without a new one.
+  if (online && songUri(song.id)) forgetSong(song.id);
   const state = usePlayerStore.getState();
   // Meanwhile something else was started or paused: nothing left to fix.
   if (player || !state.isPlaying || state.current?.id !== song.id) return;
   if (online && !toConvert.has(song.id)) {
     toConvert.add(song.id);
     load(state);
+    return;
+  }
+  const next = songAfter(state);
+  if (!online && next && next.id !== song.id) {
+    state.skipNext(); // follow() starts it
     return;
   }
   usePlayerStore.setState({ isPlaying: false });
@@ -356,6 +377,10 @@ export function startAudioEngine(): () => void {
     interruptionMode: 'doNotMix', // pause other apps' music, and be paused
   }).catch(error => console.warn('Could not set up audio', error));
   restore().catch(() => {});
+  // The song that was waiting after this one may not be the right one any more.
+  const stopOffline = followOffline(() => {
+    if (player) prepareNext(usePlayerStore.getState());
+  });
 
   const stopFollowing = usePlayerStore.subscribe((state, before) => {
     follow(state, before);
@@ -378,6 +403,7 @@ export function startAudioEngine(): () => void {
   });
   return () => {
     stopFollowing();
+    stopOffline();
     clearTimeout(recheck);
     unload();
   };

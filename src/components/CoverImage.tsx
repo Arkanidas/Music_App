@@ -2,6 +2,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { coverUrl } from '../api/subsonic';
+import { coverFile } from '../downloads/files';
+import { useDownloadsStore } from '../store/downloadsStore';
 import { colors } from '../theme/colors';
 
 type Props = {
@@ -18,7 +20,14 @@ export function CoverImage({ source, size, radius = 6 }: Props) {
 
   // The id of a cover that failed to load.
   const [failed, setFailed] = useState<string | null>(null);
-  const uri = source && source !== failed ? coverUrl(source, size) : null;
+  // Covers of downloaded songs are on the phone, so they show without the Pi.
+  const isHere = useDownloadsStore(state => !!source && !!state.covers[source]);
+  const uri =
+    source && source !== failed
+      ? isHere
+        ? coverFile(source).uri
+        : coverUrl(source, size)
+      : null;
 
   if (!uri) {
     return (

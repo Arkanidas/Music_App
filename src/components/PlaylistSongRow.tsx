@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ComponentRef, memo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAvailable } from '../player/offline';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
 import { ArtistLink } from './ArtistLink';
@@ -20,7 +21,8 @@ type Props = {
 };
 
 // One song on a playlist page. The song that's playing gets a purple title
-// with a moving equalizer to the left of it, like in Spotify.
+// with a moving equalizer to the left of it, like in Spotify. An arrow next to
+// the ⋮ means it's on the phone; without the Pi, the other songs are dimmed.
 // memo: rows only re-render when their own props change, which keeps long
 // playlists smooth while scrolling.
 export const PlaylistSongRow = memo(function PlaylistSongRowView({
@@ -31,6 +33,7 @@ export const PlaylistSongRow = memo(function PlaylistSongRowView({
   onPress,
   onMorePress,
 }: Props) {
+  const { downloaded, available } = useAvailable(song.id);
   const moreRef = useRef<ComponentRef<typeof View>>(null);
 
   const openMenu = () => {
@@ -42,7 +45,11 @@ export const PlaylistSongRow = memo(function PlaylistSongRowView({
   return (
     <Pressable
       onPress={() => onPress(index)}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.row,
+        !available && styles.unavailable,
+        pressed && styles.pressed,
+      ]}
     >
       <CoverImage source={song.coverArt} size={56} radius={12} />
 
@@ -66,6 +73,15 @@ export const PlaylistSongRow = memo(function PlaylistSongRowView({
         />
       </View>
 
+      {downloaded && (
+        <MaterialCommunityIcons
+          name="arrow-down-circle"
+          size={18}
+          color={colors.accent}
+          style={styles.downloaded}
+          accessibilityLabel="Downloaded"
+        />
+      )}
       <Pressable
         ref={moreRef}
         onPress={openMenu}
@@ -90,6 +106,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
+  },
+  // The Pi can't be reached and this song isn't on the phone.
+  unavailable: {
+    opacity: 0.4,
+  },
+  downloaded: {
+    marginRight: 6,
   },
   pressed: {
     opacity: 0.6,

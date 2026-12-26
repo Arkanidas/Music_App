@@ -26,6 +26,17 @@ import { shuffled } from '../utils/shuffle';
 // Repeat: off, the whole queue again from the start, or the same song.
 export type RepeatMode = 'off' | 'all' | 'one';
 
+// Which songs can be played now. Normally all of them; without the Pi only the
+// downloaded ones (player/offline.ts sets this). Next and previous pass over
+// the others, and starting one calls `refuse` instead.
+const rules = {
+  canPlay: (_: Song): boolean => true,
+  refuse: (_: Song): void => {},
+};
+export const setPlayRules = (changed: Partial<typeof rules>) =>
+  Object.assign(rules, changed);
+const canPlay = (song: Song) => rules.canPlay(song);
+
 type PlayerState = {
   current: Song | null; // the song on the turntable
   queue: Song[]; // your queue: every song in it, also the played ones
@@ -147,9 +158,18 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
       }
       // No song picked (the big play button): start at the top, or at a
       // random song when shuffle is on.
-      const start =
+      let start =
         startIndex ??
         (state.shuffle ? Math.floor(Math.random() * songs.length) : 0);
+      if (!canPlay(songs[start])) {
+        // Picked by the user: say why not. Otherwise take the first that can.
+        const other = startIndex === undefined ? songs.findIndex(canPlay) : -1;
+        if (other < 0) {
+          rules.refuse(songs[start]);
+          return {};
+        }
+        start = other;
+      }
       // Shuffle on: every other song, in random order.
       // Shuffle off: the songs after the chosen one, in playlist order.
       const rest = state.shuffle
@@ -175,10 +195,15 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
 
   // The songs before the chosen one count as played. So "previous" goes to the
   // one above it, and after the last song the whole playlist starts over.
-  playPlaylist: (songs, sourceId, startIndex = 0) =>
+  playPlaylist: (songs, sourceId, index) =>
     set(state => {
+      const startIndex = index ?? Math.max(0, songs.findIndex(canPlay));
       const current = songs[startIndex];
       if (!current) return {};
+      if (!canPlay(current)) {
+        rules.refuse(current);
+        return {};
+      }
       const start = {
         current,
         sourceId,
@@ -204,9 +229,14 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     set(state => {
       const index = songId
         ? state.queue.findIndex(song => song.id === songId)
-        : 0;
+        : Math.max(0, state.queue.findIndex(canPlay));
       const song = state.queue[index];
-      return song ? { ...queueAt(state.queue, index), isPlaying: true } : {};
+      if (!song) return {};
+      if (!canPlay(song)) {
+        rules.refuse(song);
+        return {};
+      }
+      return { ...queueAt(state.queue, index), isPlaying: true };
     }),
 
   addUpNext: (songs, sourceId) =>
@@ -287,30 +317,30 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   skipNext: () =>
     set(state => {
       if (isInQueue(state)) {
-        const { queue, nextIndex, repeat } = state;
-        if (nextIndex < queue.length) return queueAt(queue, nextIndex);
-        if (repeat !== 'off' && queue.length > 0) return queueAt(queue, 0);
-        return { isPlaying: false, position: 0 };
+        const index = nextInQueue(state);
+        return index >= 0
+          ? queueAt(state.queue, index)
+          : { isPlaying: false, position: 0 };
       }
-      const [next, ...rest] = state.upNext;
-      if (!next) {
-        const played = withCurrent(state);
-        if (!startsOver(state) || played.length === 0) {
-          return { isPlaying: false, position: 0 };
-        }
-        const [first, ...others] = played;
+      // The songs that are passed over count as played, so they get their
+      // turn when the list starts over.
+      const next = state.upNext.findIndex(canPlay);
+      if (next >= 0) {
         return {
-          current: first,
-          upNext: withoutDoubles(others, first.id),
-          history: [],
+          current: state.upNext[next],
+          upNext: state.upNext.slice(next + 1),
+          history: [...withCurrent(state), ...state.upNext.slice(0, next)],
           position: 0,
         };
       }
+      const all = [...withCurrent(state), ...state.upNext];
+      const first = startsOver(state) ? all.findIndex(canPlay) : -1;
+      if (first < 0) return { isPlaying: false, position: 0 };
       return {
-        current: next,
-        upNext: rest,
+        current: all[first],
+        upNext: withoutDoubles(all.slice(first + 1), all[first].id),
+        history: all.slice(0, first),
         position: 0,
-        history: withCurrent(state),
       };
     }),
 
@@ -327,20 +357,24 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
         // The song before nextIndex is the current one, unless that was
         // removed from the queue while playing.
         const before = state.queue[state.nextIndex - 1];
-        const index =
+        let index =
           state.nextIndex - (before?.id === state.current?.id ? 2 : 1);
+        while (index >= 0 && !canPlay(state.queue[index])) index--;
         return index >= 0 ? queueAt(state.queue, index) : { position: 0 };
       }
-      const previous = state.history[state.history.length - 1];
+      let place = state.history.length - 1;
+      while (place >= 0 && !canPlay(state.history[place])) place--;
+      const previous = state.history[place];
       if (!previous) return { position: 0 };
+      const passed = state.history.slice(place + 1);
       // The current song goes back to the top of the main queue.
       const upNext =
         state.current && state.current.id !== state.leftOut
-          ? [state.current, ...state.upNext]
-          : state.upNext;
+          ? [...passed, state.current, ...state.upNext]
+          : [...passed, ...state.upNext];
       return {
         current: previous,
-        history: state.history.slice(0, -1),
+        history: state.history.slice(0, place),
         upNext: withoutDoubles(upNext, previous.id),
         position: 0,
       };
@@ -360,12 +394,17 @@ const withCurrent = ({ history, current, leftOut }: PlayerState) =>
 // The song that plays after the current one if nothing is pressed (null = the
 // music stops). The audio engine loads it early, so there's no gap.
 export function songAfter(state: PlayerState): Song | null {
-  const again = startsOver(state);
-  if (isInQueue(state)) {
-    const { queue, nextIndex } = state;
-    return queue[nextIndex] ?? (again ? queue[0] ?? null : null);
-  }
-  return state.upNext[0] ?? (again ? withCurrent(state)[0] ?? null : null);
+  if (isInQueue(state)) return state.queue[nextInQueue(state)] ?? null;
+  const next = state.upNext.find(canPlay);
+  if (next || !startsOver(state)) return next ?? null;
+  return withCurrent(state).find(canPlay) ?? null;
+}
+
+// Your queue: the place of the song after the current one. -1: there is none.
+function nextInQueue(state: PlayerState): number {
+  const { queue, nextIndex } = state;
+  const next = queue.findIndex((song, i) => i >= nextIndex && canPlay(song));
+  return next >= 0 || !startsOver(state) ? next : queue.findIndex(canPlay);
 }
 
 // Playing your queue at a certain place.

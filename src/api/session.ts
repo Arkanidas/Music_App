@@ -1,5 +1,6 @@
 import { md5 } from 'js-md5';
 import 'react-native-get-random-values'; // adds crypto.getRandomValues
+import { removeAllDownloads } from '../downloads/downloader';
 import { useCoverStore } from '../store/coverStore';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { useHomeStore } from '../store/homeStore';
@@ -66,6 +67,7 @@ export async function loadLibrary(): Promise<void> {
 
 // Sets every store with personal data back to how it starts out: empty.
 function clearUserData() {
+  removeAllDownloads();
   usePlayerStore.setState(usePlayerStore.getInitialState());
   useFavouritesStore.setState(useFavouritesStore.getInitialState());
   usePlaylistStore.setState(usePlaylistStore.getInitialState());

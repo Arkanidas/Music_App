@@ -1,16 +1,15 @@
 import { CommonActions, useNavigation } from '@react-navigation/native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LIKED_ID } from '../api/library';
 import { usePlaylistStore } from '../store/playlistStore';
 import { useToastStore } from '../store/toastStore';
-import { colors } from '../theme/colors';
 import { Playlist } from '../types/music';
 import {
   MenuAnchor,
   MenuDivider,
   MenuItem,
   MenuList,
+  MenuQuestion,
   openFromMenu,
   PopupMenu,
 } from './PopupMenu';
@@ -64,16 +63,13 @@ export function PlaylistMenu({ playlist, anchor, onClose, onDeleted }: Props) {
   return (
     <PopupMenu anchor={anchor} onClose={onClose}>
       {asking ? (
-        <View style={styles.question}>
-          <Text style={styles.questionTitle}>Delete “{name}”?</Text>
-          <Text style={styles.questionText}>
-            This can't be undone. The songs stay on your Pi.
-          </Text>
-          <View style={styles.buttons}>
-            <QuestionButton label="Cancel" onPress={onClose} />
-            <QuestionButton label="Delete" onPress={remove} danger />
-          </View>
-        </View>
+        <MenuQuestion
+          title={`Delete “${name}”?`}
+          text="This can't be undone. The songs stay on your Pi."
+          action="Delete"
+          onCancel={onClose}
+          onConfirm={remove}
+        />
       ) : (
         <>
           <MenuList>
@@ -113,68 +109,3 @@ export function PlaylistMenu({ playlist, anchor, onClose, onDeleted }: Props) {
     </PopupMenu>
   );
 }
-
-function QuestionButton({
-  label,
-  onPress,
-  danger = false,
-}: {
-  label: string;
-  onPress: () => void;
-  danger?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.button,
-        danger && styles.buttonDanger,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const styles = StyleSheet.create({
-  question: {
-    padding: 14,
-  },
-  questionTitle: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  questionText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 4,
-  },
-  buttons: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 14,
-  },
-  button: {
-    flex: 1,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
-  },
-  buttonDanger: {
-    backgroundColor: colors.remove,
-  },
-  buttonText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-});

@@ -12,6 +12,7 @@ import { watchOutsideTaps } from './src/components/NowPlayingPill';
 import { Toast } from './src/components/Toast';
 import { navigationRef, updateOpenPage } from './src/navigation/openPage';
 import { RootStack } from './src/navigation/RootStack';
+import { startDownloader } from './src/downloads/downloader';
 import { useServerPing } from './src/hooks/useServerPing';
 import { startAudioEngine } from './src/player/audioEngine';
 import { useServerStore } from './src/store/serverStore';
@@ -45,6 +46,8 @@ function App() {
   useServerPing();
   // Plays whatever the player store says (see player/audioEngine.ts).
   useEffect(startAudioEngine, []);
+  // Downloads the playlists you want on this phone, and keeps them up to date.
+  useEffect(startDownloader, []);
   // Everything the Now Playing pill's frosted glass can blur: all the pages.
   const pages = useRef<ComponentRef<typeof View>>(null);
 
