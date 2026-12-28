@@ -21,6 +21,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useTurning } from '../hooks/useTurning';
 import { usePlayerStore } from '../store/playerStore';
 import { colors } from '../theme/colors';
 import { shorten } from '../utils/format';
@@ -430,35 +431,7 @@ function SpinningCover({
   isPlaying: boolean;
   source: ComponentProps<typeof CoverImage>['source'];
 }) {
-  const turns = useRef(new Animated.Value(0)).current; // 1 = one full turn
-  useEffect(() => {
-    if (!isPlaying) {
-      turns.stopAnimation(); // stays where it is
-      return;
-    }
-    let running = true;
-    // One more full turn from wherever it is now, then again, forever.
-    const spin = () =>
-      turns.stopAnimation(from => {
-        if (!running) return;
-        Animated.timing(turns, {
-          toValue: from + 1,
-          duration: 12000,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }).start(({ finished }) => finished && spin());
-      });
-    spin();
-    return () => {
-      running = false;
-      turns.stopAnimation();
-    };
-  }, [isPlaying, turns]);
-
-  const rotate = turns.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
+  const rotate = useTurning(isPlaying, 12000);
   return (
     <Animated.View style={[styles.cover, { transform: [{ rotate }] }]}>
       <CoverImage source={source} size={COVER} radius={COVER / 2} />

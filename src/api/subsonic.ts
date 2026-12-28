@@ -56,6 +56,13 @@ function currentLogin(): Credentials {
   return server;
 }
 
+// Called when the Pi doesn't answer, to look whether it's still there, or at its
+// other address (see server.ts).
+let onNoAnswer = () => {};
+export const whenNoAnswer = (action: () => void) => {
+  onNoAnswer = action;
+};
+
 // Calls one Subsonic method and returns its data, e.g.
 //   const { album } = await request<{ album: … }>('getAlbum', { id });
 // Uses POST, so the token isn't part of the address and doesn't end up in
@@ -90,6 +97,9 @@ export async function request<T = object>(
       throw new SubsonicError(code, answer.error?.message ?? 'Unknown error');
     }
     return answer as T;
+  } catch (error) {
+    if (!login && !(error instanceof SubsonicError)) onNoAnswer();
+    throw error;
   } finally {
     clearTimeout(timer);
   }

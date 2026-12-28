@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.musikapp.soundmeter'
+version = '1.0.0'
+
+android {
+  namespace "com.musikapp.soundmeter"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}

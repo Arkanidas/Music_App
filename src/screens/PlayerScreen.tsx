@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import { BlurTargetView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   ComponentProps,
@@ -17,10 +18,14 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { ArtistPanel } from '../components/ArtistPanel';
 import { BubbleReveal } from '../components/BubbleReveal';
 import { CoverImage } from '../components/CoverImage';
 import { ArtistLink } from '../components/ArtistLink';
+import { HeartButton } from '../components/HeartButton';
+import { LyricsPanel } from '../components/LyricsPanel';
+import { RainbowGlow } from '../components/RainbowGlow';
+import { PlayerTab, PlayerTabs } from '../components/PlayerTabs';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
 import { WaveformSlider } from '../components/WaveformSlider';
 import { useBubbleClose } from '../hooks/useBubbleClose';
@@ -33,18 +38,8 @@ import { Song } from '../types/music';
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 const SIDE = 20; // space at the left and right of the page
-const ACTIVE = '#E879F9'; // shuffle / repeat when they're on
-const HEART = '#F0ABFC';
+const ACTIVE = '#E879F9'; // shuffle / loop when they're on
 const TOP_BAR = 52; // the row with the ⌄ button
-
-// The tiles at the bottom. Each one shows its own panel above the tiles.
-type TileKey = 'lyrics' | 'controls' | 'artist' | 'bpm';
-const TILES: { key: TileKey; label: string; icon: IconName }[] = [
-  { key: 'lyrics', label: 'Lyrics', icon: 'message-text-outline' },
-  { key: 'controls', label: 'Controls', icon: 'tune-vertical-variant' },
-  { key: 'artist', label: 'Artist', icon: 'account-outline' },
-  { key: 'bpm', label: 'BPM', icon: 'pulse' },
-];
 
 // The full player, opened by tapping the Now Playing pill. It bursts out of
 // the pill like a bubble and covers the whole app (no tab bar); ⌄ or the
@@ -52,9 +47,9 @@ const TILES: { key: TileKey; label: string; icon: IconName }[] = [
 // It has two sections:
 //  • Top (always the same): the cover, title, artist (tap it for their
 //    page), ♥ and ⋮.
-//  • Bottom (changes): a panel picked with the tiles at the very bottom.
-//    Controls (the default) has the waveform and the play buttons; Lyrics,
-//    Artist and BPM get their own panels.
+//  • Bottom (changes): a panel picked with the icons at the very bottom.
+//    Controls (the default) has the waveform and the play buttons, Lyrics is
+//    karaoke, Artist tells about the artist.
 export function PlayerScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -66,8 +61,10 @@ export function PlayerScreen() {
   );
   const toggleFavourite = useFavouritesStore(state => state.toggleFavourite);
 
-  const [tile, setTile] = useState<TileKey>('controls');
+  const [tab, setTab] = useState<PlayerTab>('controls');
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  // What's behind the bottom section: the glass bar on top of it blurs this.
+  const backdrop = useRef<ComponentRef<typeof View>>(null);
   const menuButton = useRef<ComponentRef<typeof View>>(null);
 
   // ⌄ and the back gesture shrink the bubble first, then leave the page.
@@ -132,21 +129,10 @@ export function PlayerScreen() {
                   numberOfLines={1}
                 />
               </View>
-              <Pressable
+              <HeartButton
+                isFavourite={isFavourite}
                 onPress={() => toggleFavourite(current.id)}
-                hitSlop={8}
-                style={styles.iconButton}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isFavourite ? 'Remove from favourites' : 'Add to favourites'
-                }
-              >
-                <MaterialCommunityIcons
-                  name={isFavourite ? 'heart' : 'heart-outline'}
-                  size={28}
-                  color={isFavourite ? HEART : colors.textSecondary}
-                />
-              </Pressable>
+              />
               <Pressable
                 ref={menuButton}
                 onPress={openMenu}
@@ -164,60 +150,29 @@ export function PlayerScreen() {
             </View>
           </View>
 
-          {/* ── Bottom section: the active tile's panel, then the tiles ── */}
+          {/* ── Bottom section: the open panel, then the icons ── */}
           <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-            <LinearGradient
-              colors={['#1E1236', colors.background]}
+            <BlurTargetView
+              ref={backdrop}
               style={[StyleSheet.absoluteFill, styles.bottomFill]}
-            />
-            <FadeIn key={tile} style={styles.panel}>
-              {tile === 'controls' && <ControlsPanel song={current} />}
-              {tile === 'lyrics' && (
-                <ComingSoon
-                  icon="message-text-outline"
-                  text="The song's lyrics will scroll here, in time with the music."
-                />
-              )}
-              {tile === 'artist' && (
-                <ComingSoon
-                  icon="account-outline"
-                  text={`About ${current.artist}: a photo, a short bio and their albums.`}
-                />
-              )}
-              {tile === 'bpm' && (
-                <ComingSoon
-                  icon="pulse"
-                  text="The song's tempo in beats per minute, and other songs with the same feel."
+            >
+              <LinearGradient
+                colors={['#1E1236', colors.background]}
+                style={StyleSheet.absoluteFill}
+              />
+            </BlurTargetView>
+            <FadeIn key={tab} style={styles.panel}>
+              {tab === 'controls' && <ControlsPanel song={current} />}
+              {tab === 'lyrics' && <LyricsPanel song={current} />}
+              {tab === 'artist' && (
+                <ArtistPanel
+                  name={current.artist}
+                  artistId={current.artistId}
                 />
               )}
             </FadeIn>
 
-            <View style={styles.tiles}>
-              {TILES.map(item => {
-                const selected = item.key === tile;
-                const tint = selected
-                  ? colors.textPrimary
-                  : colors.textSecondary;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => setTile(item.key)}
-                    style={[styles.tile, selected && styles.tileSelected]}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected }}
-                  >
-                    <MaterialCommunityIcons
-                      name={item.icon}
-                      size={26}
-                      color={tint}
-                    />
-                    <Text style={[styles.tileLabel, { color: tint }]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <PlayerTabs selected={tab} onSelect={setTab} backdrop={backdrop} />
           </View>
 
           <SongMenu
@@ -238,14 +193,14 @@ function ControlsPanel({ song }: { song: Song }) {
   const isPlaying = usePlayerStore(state => state.isPlaying);
   const position = usePlayerStore(state => state.position);
   const shuffle = usePlayerStore(state => state.shuffle);
-  const repeat = usePlayerStore(state => state.repeat);
+  const loopSong = usePlayerStore(state => state.loopSong);
   const {
     togglePlay,
     skipNext,
     skipPrevious,
     setPosition,
     toggleShuffle,
-    cycleRepeat,
+    toggleLoopSong,
   } = usePlayerStore.getState();
 
   return (
@@ -279,32 +234,18 @@ function ControlsPanel({ song }: { song: Song }) {
           onPress={skipNext}
         />
         <SmallButton
-          icon={repeat === 'one' ? 'repeat-once' : 'repeat'}
-          label={`Repeat ${repeat}`}
-          color={repeat === 'off' ? colors.textSecondary : ACTIVE}
-          onPress={cycleRepeat}
+          icon={loopSong ? 'repeat-once' : 'repeat'}
+          label={loopSong ? 'Loop on' : 'Loop off'}
+          color={loopSong ? ACTIVE : colors.textSecondary}
+          onPress={toggleLoopSong}
         />
       </View>
     </View>
   );
 }
 
-// ─── Stand-in for the panels that aren't built yet ─────────────────────────
-function ComingSoon({ icon, text }: { icon: IconName; text: string }) {
-  return (
-    <View style={styles.comingSoon}>
-      <MaterialCommunityIcons
-        name={icon}
-        size={34}
-        color={colors.accentLight}
-      />
-      <Text style={styles.comingSoonText}>{text}</Text>
-    </View>
-  );
-}
-
 // ─── Fades its content in when it first appears ────────────────────────────
-// Given a new `key` each time the tile changes, so every panel fades in
+// Given a new `key` each time the tab changes, so every panel fades in
 // (and rises 8 px) instead of popping in.
 function FadeIn({
   children,
@@ -381,7 +322,7 @@ function SmallButton({
   );
 }
 
-// ─── The big play/pause button: dark glass with a light rim and a glow ────
+// ─── The big play/pause button: dark glass with a rainbow light ───────
 const PLAY = 84;
 function PlayButton({
   isPlaying,
@@ -390,28 +331,14 @@ function PlayButton({
   isPlaying: boolean;
   onPress: () => void;
 }) {
-  const glowBox = PLAY * 2;
   return (
     <View style={styles.playWrap}>
-      <Svg
-        width={glowBox}
-        height={glowBox}
-        style={styles.playGlow}
-        pointerEvents="none"
-      >
-        <Defs>
-          <RadialGradient id="playGlow" cx="50%" cy="50%" r="50%">
-            <Stop offset="0.3" stopColor={colors.accent} stopOpacity={0.5} />
-            <Stop offset="1" stopColor={colors.accent} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width={glowBox} height={glowBox} fill="url(#playGlow)" />
-      </Svg>
+      <RainbowGlow size={PLAY} isPlaying={isPlaying} />
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-        style={({ pressed }) => [styles.play, pressed && styles.playPressed]}
+        style={styles.play}
       >
         <MaterialCommunityIcons
           name={isPlaying ? 'pause' : 'play'}
@@ -493,6 +420,7 @@ const styles = StyleSheet.create({
   bottomFill: {
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
+    overflow: 'hidden',
   },
   panel: {
     flex: 1,
@@ -522,11 +450,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  playGlow: {
-    position: 'absolute',
-    top: -PLAY / 2,
-    left: -PLAY / 2,
-  },
   play: {
     width: PLAY,
     height: PLAY,
@@ -536,41 +459,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(40, 30, 64, 0.85)',
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.35)',
-  },
-  playPressed: {
-    transform: [{ scale: 0.95 }],
-  },
-  comingSoon: {
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 24,
-  },
-  comingSoonText: {
-    color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 21,
-    textAlign: 'center',
-  },
-  tiles: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: SIDE - 4,
-    marginTop: 12,
-  },
-  tile: {
-    flex: 1,
-    height: 74,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-  },
-  tileSelected: {
-    backgroundColor: 'rgba(255, 255, 255, 0.13)',
-  },
-  tileLabel: {
-    fontSize: 14,
-    fontWeight: '600',
   },
 });

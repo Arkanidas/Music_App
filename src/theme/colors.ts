@@ -6,6 +6,7 @@ export const colors = {
   surface: '#150E24', // solid dark purple, for pages that cover the aurora
   border: 'rgba(255, 255, 255, 0.10)', // thin light edge around glass shapes
 
+  white: '#FFFFFF', // sung lyrics, text on photos
   textPrimary: '#F5F0FF', // slightly purple-tinted white
   textSecondary: '#A99BC9', // soft lavender, for artists, labels, inactive icons
 

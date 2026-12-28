@@ -13,8 +13,24 @@ export const songFile = (id: string) =>
 export const coverFile = (id: string) =>
   new File(folder('covers'), `${safe(id)}.jpg`);
 
+// Lyrics that were shown before (see api/lyrics.ts).
+export const lyricsFile = (id: string) =>
+  new File(folder('lyrics'), `${safe(id)}.json`);
+
+// The measured sound of songs (see player/waves.ts).
+export const waveFile = (id: string) =>
+  new File(folder('waves'), `${safe(id)}.json`);
+
+// For logging out: everything that was looked up about songs.
+export function deleteSongInfo() {
+  for (const name of ['lyrics', 'waves']) {
+    if (folder(name).exists) folder(name).delete();
+  }
+  makeFolders();
+}
+
 export function makeFolders() {
-  for (const name of ['songs', 'covers']) {
+  for (const name of ['songs', 'covers', 'lyrics', 'waves']) {
     folder(name).create({ idempotent: true, intermediates: true });
   }
 }

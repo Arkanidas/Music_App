@@ -5,6 +5,7 @@ import { coverUrl, downloadUrl } from '../api/subsonic';
 import {
   useDownloadProgress,
   useDownloadsStore,
+  wantedSongs,
 } from '../store/downloadsStore';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { usePlaylistStore } from '../store/playlistStore';
@@ -14,8 +15,8 @@ import { useToastStore } from '../store/toastStore';
 import { Song } from '../types/music';
 import { coverFile, deleteFile, makeFolders, songFile } from './files';
 
-// Downloads playlists. There's no list of "songs to do": every song of a
-// downloaded playlist that isn't on the phone yet is still to do. So it also
+// Downloads playlists and single songs. There's no list of "songs to do": every
+// song that should be on the phone (see wantedSongs) and isn't, is still to do. So it also
 // carries on by itself after the app was closed, when the Pi is back, and
 // when a song is added to the playlist.
 
@@ -34,28 +35,97 @@ const isOffline = () => useServerStore.getState().pingMs === null;
 // ─── For the pages ──────────────────────────────────────────────────────────
 
 export function downloadPlaylist(playlist: PlaylistWithSongs) {
-  playlist.songs.forEach(song => tries.delete(song.id)); // a fresh start
+  const ids = playlist.songs.map(song => song.id);
+  ids.forEach(id => tries.delete(id)); // a fresh start
+  useDownloadsStore.setState(({ skipped }) => ({
+    skipped: without(skipped, ids),
+  }));
   keep(playlist);
 }
 
 // Stops downloading a playlist and deletes its songs from the phone, except
-// the ones that are also in another downloaded playlist.
+// the ones that are also in another downloaded playlist, or that you downloaded
+// one by one.
 export function removeDownload(playlistId: string) {
+  const playlist = downloads().playlists[playlistId];
   useDownloadsStore.setState(({ playlists }) => ({
     playlists: without(playlists, [playlistId]),
   }));
+  if (playlist) keepPage(playlist);
   tidy();
+}
+
+// Downloads one song. `playlist` is the page it was picked on.
+export function downloadSong(song: Song, playlist: PlaylistWithSongs) {
+  tries.delete(song.id);
+  useDownloadsStore.setState(({ skipped }) => ({
+    skipped: without(skipped, [song.id]),
+  }));
+  // Already part of a downloaded playlist: then it belongs to that again.
+  if (!wantedSongs(downloads()).some(({ id }) => id === song.id)) {
+    useDownloadsStore.setState(({ singles }) => ({
+      singles: { ...singles, [song.id]: song },
+    }));
+  }
+  keepPage(playlist);
+  work();
+}
+
+// Deletes one song from the phone, or stops downloading it. A downloaded
+// playlist it's in stays downloaded, without this song.
+export function removeSong(songId: string) {
+  const { playlists, singles, skipped, pages } = downloads();
+  const isIn = (playlist: PlaylistWithSongs) =>
+    playlist.songs.some(({ id }) => id === songId);
+  const nowSkipped = Object.values(playlists).some(isIn)
+    ? { ...skipped, [songId]: true as const }
+    : skipped;
+  // Was it the last one? Then the playlist isn't downloaded any more.
+  const empty = Object.values(playlists).filter(
+    playlist => isIn(playlist) && playlist.songs.every(s => nowSkipped[s.id]),
+  );
+  useDownloadsStore.setState({
+    singles: without(singles, [songId]),
+    skipped: nowSkipped,
+    playlists: without(
+      playlists,
+      empty.map(({ id }) => id),
+    ),
+  });
+  Object.values(pages).forEach(keepPage);
+  tidy();
+}
+
+// Remembers the page of a playlist that isn't downloaded itself, as long as
+// there's a single in it.
+export function keepPage(playlist: PlaylistWithSongs) {
+  const { playlists, singles, pages } = downloads();
+  const isNeeded =
+    !playlists[playlist.id] && playlist.songs.some(({ id }) => singles[id]);
+  if (isNeeded) {
+    useDownloadsStore.setState({
+      pages: { ...pages, [playlist.id]: playlist },
+    });
+  } else if (pages[playlist.id]) {
+    useDownloadsStore.setState({ pages: without(pages, [playlist.id]) });
+  }
 }
 
 // Call this with every fresh copy of a playlist: if it's downloaded, new songs
 // are downloaded too, and removed ones deleted.
 export function updateDownload(playlist: PlaylistWithSongs) {
   if (downloads().playlists[playlist.id]) keep(playlist);
+  else keepPage(playlist);
 }
 
 // Deletes everything: for logging out.
 export function removeAllDownloads() {
-  useDownloadsStore.setState({ playlists: {} });
+  useDownloadsStore.setState({
+    playlists: {},
+    singles: {},
+    skipped: {},
+    pages: {},
+  });
   tidy();
 }
 
@@ -63,6 +133,7 @@ function keep(playlist: PlaylistWithSongs) {
   useDownloadsStore.setState(({ playlists }) => ({
     playlists: { ...playlists, [playlist.id]: playlist },
   }));
+  keepPage(playlist); // not needed now
   tidy();
   work();
   if (playlist.coverArt && !isOffline()) downloadCover(playlist.coverArt);
@@ -70,13 +141,10 @@ function keep(playlist: PlaylistWithSongs) {
 
 // ─── Downloading ────────────────────────────────────────────────────────────
 
-const wantedSongs = () =>
-  Object.values(downloads().playlists).flatMap(playlist => playlist.songs);
-
 // Starts the next songs, until enough of them are busy.
 function work() {
   if (isOffline() || !useServerStore.getState().server) return;
-  for (const song of wantedSongs()) {
+  for (const song of wantedSongs(downloads())) {
     if (busy.size >= AT_ONCE) return;
     const failed = (tries.get(song.id) ?? 0) >= MAX_TRIES;
     if (!downloads().songs[song.id] && !busy.has(song.id) && !failed) {
@@ -175,9 +243,19 @@ function setProgress(songId: string, part: number | null) {
 
 // ─── Keeping it tidy ────────────────────────────────────────────────────────
 
-// Stops and deletes everything that no downloaded playlist needs any more.
+// Stops and deletes everything that isn't needed any more.
 function tidy() {
-  const wanted = wantedSongs();
+  // A song only has to be skipped while it's in a downloaded playlist.
+  const { playlists, skipped } = downloads();
+  const inPlaylists = new Set(
+    Object.values(playlists).flatMap(({ songs }) => songs.map(s => s.id)),
+  );
+  const old = Object.keys(skipped).filter(id => !inPlaylists.has(id));
+  if (old.length > 0) {
+    useDownloadsStore.setState({ skipped: without(skipped, old) });
+  }
+
+  const wanted = wantedSongs(downloads());
   const songIds = new Set(wanted.map(song => song.id));
   const coverIds = new Set([
     ...wanted.map(song => song.coverArt),

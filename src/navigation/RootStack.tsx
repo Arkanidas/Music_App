@@ -3,6 +3,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import { AddToPlaylistScreen } from '../screens/AddToPlaylistScreen';
 import { AddSongsScreen } from '../screens/AddSongsScreen';
 import { ArtistScreen } from '../screens/ArtistScreen';
+import { ConnectionScreen } from '../screens/ConnectionScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { NewPlaylistScreen } from '../screens/NewPlaylistScreen';
 import { PlayerScreen } from '../screens/PlayerScreen';
@@ -25,6 +26,8 @@ export type RootStackParamList = {
   NewPlaylist: undefined;
   // From a playlist's own menu (see PlaylistMenu).
   AddSongs: { playlistId: string };
+  // The Pi's addresses, from its card in Settings.
+  Connection: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -75,6 +78,11 @@ export function RootStack() {
       <Stack.Screen
         name="AddSongs"
         component={AddSongsScreen}
+        options={{ presentation: 'transparentModal', animation: 'fade' }}
+      />
+      <Stack.Screen
+        name="Connection"
+        component={ConnectionScreen}
         options={{ presentation: 'transparentModal', animation: 'fade' }}
       />
     </Stack.Navigator>

@@ -1,11 +1,23 @@
-import { createNavigationContainerRef } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  NavigationContainerRef,
+} from '@react-navigation/native';
 import { create } from 'zustand';
+import { keepNewest } from '../utils/windows';
 import type { RootStackParamList } from './RootStack';
 
 // Tells things that live outside the pages, like the Now Playing pill, which
 // page is open. App.tsx connects navigationRef to the navigator and calls
 // updateOpenPage every time the page changes.
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+// Every App gets its own connection, so an old window that closes late can't
+// disconnect the new one.
+export const connectNavigation = keepNewest<
+  NavigationContainerRef<RootStackParamList>
+>(navigator => {
+  navigationRef.current = navigator;
+});
 
 // Pages inside a tab that cover the whole screen: the tab bar hides on them.
 export const PAGES_WITHOUT_TAB_BAR = ['EditCover', 'Search'];

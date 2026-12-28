@@ -27,13 +27,16 @@ export type MenuAnchor = {
 };
 
 type Props = {
-  anchor: MenuAnchor | null; // null = closed
+  // Beside this button, or 'center' for the middle of the screen: that's for
+  // the question before something is deleted. null = closed.
+  anchor: MenuAnchor | 'center' | null;
   onClose: () => void;
   children: ReactNode; // the header and the rows; stays while it fades out
 };
 
 const MENU_WIDTH = 250;
 const GAP = 6; // space between the ⋯ button and the menu
+const CLOSE_MS = 140; // how long closing takes
 const EDGE = 12; // the menu never gets closer than this to the screen edge
 
 // Opens a page from a menu. iOS can't open a page over the app while the menu
@@ -44,11 +47,14 @@ export function openFromMenu(open: () => void) {
 }
 
 // The box every ⋯ menu is in (SongMenu, PlaylistMenu). It opens beside the
-// button that was tapped, over a blurred, dimmed screen.
+// button that was tapped, over a blurred, dimmed screen. When `anchor` changes
+// to 'center' the screen stays blurred, and a new box pops up in the middle.
 export function PopupMenu({ anchor, onClose, children }: Props) {
   const blurTarget = useScreenBlurTarget();
   // Where it was opened. Kept while the menu fades out after closing.
-  const [shown, setShown] = useState<MenuAnchor | null>(null);
+  const [shown, setShown] = useState<MenuAnchor | 'center' | null>(anchor);
+  if (anchor && anchor !== shown) setShown(anchor);
+  const isOpen = anchor !== null;
   // Size of the whole screen. Taken from the app's window and not measured
   // inside the Modal: Android first lays a Modal out with a guessed height
   // (too short) and corrects it a moment later, which made the menu flash in
@@ -57,50 +63,17 @@ export function PopupMenu({ anchor, onClose, children }: Props) {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (anchor) {
-      setShown(anchor);
-      Animated.spring(progress, {
-        toValue: 1,
-        damping: 18,
-        stiffness: 260,
-        mass: 0.8,
-        useNativeDriver: true,
-      }).start();
-    } else {
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: 140,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start(({ finished }) => finished && setShown(null));
-    }
-  }, [anchor, progress]);
+    Animated.timing(progress, {
+      toValue: isOpen ? 1 : 0,
+      duration: isOpen ? 200 : CLOSE_MS,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start(({ finished }) => finished && !isOpen && setShown(null));
+  }, [isOpen, progress]);
 
   if (!shown) {
     return null;
   }
-
-  // Open upwards when the button is in the lower half of the screen, so the
-  // menu always has room. It lines up with the button's right edge.
-  const a = shown;
-  const openUp = a.y + a.height / 2 > screen.height / 2;
-  // A button on the left has no room for that: there it lines up on the left.
-  const right = Math.max(EDGE, screen.width - (a.x + a.width));
-  const onLeft = right + MENU_WIDTH + EDGE > screen.width;
-  const side = onLeft ? 'left' : 'right';
-  const position = {
-    ...(onLeft ? { left: Math.max(EDGE, a.x) } : { right }),
-    ...(openUp
-      ? { bottom: Math.max(EDGE, screen.height - a.y + GAP) }
-      : { top: a.y + a.height + GAP }),
-    // Grow out of the corner closest to the button.
-    transformOrigin: openUp ? `bottom ${side}` : `top ${side}`,
-  } as const;
-
-  const scale = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.85, 1],
-  });
 
   return (
     // A Modal draws above everything, including the tab bar.
@@ -117,6 +90,8 @@ export function PopupMenu({ anchor, onClose, children }: Props) {
       <View
         // A fixed size, so the Modal's own guess doesn't matter.
         style={{ width: screen.width, height: screen.height }}
+        // While it fades out, a second tap on "Delete" does nothing.
+        pointerEvents={isOpen ? 'auto' : 'none'}
       >
         {/* Backdrop: blur + dark tint. Tapping it closes the menu. */}
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
@@ -135,23 +110,107 @@ export function PopupMenu({ anchor, onClose, children }: Props) {
           accessibilityLabel="Close menu"
         />
 
-        <Animated.View
-          style={[
-            styles.menu,
-            position,
-            { opacity: progress, transform: [{ scale }] },
-          ]}
-        >
-          <LinearGradient
-            colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0)']}
-            style={styles.highlight}
-            pointerEvents="none"
-          />
-
-          {children}
-        </Animated.View>
+        {shown === 'center' ? (
+          <CenterBox isOpen={isOpen}>{children}</CenterBox>
+        ) : (
+          <MenuBox anchor={shown} isOpen={isOpen}>
+            {children}
+          </MenuBox>
+        )}
       </View>
     </Modal>
+  );
+}
+
+// Goes to 1 with a little bounce when a box appears, and back to 0 when it
+// closes. The box is see-through at 0, and slightly smaller.
+function usePop(isOpen: boolean) {
+  const pop = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const move = isOpen
+      ? Animated.spring(pop, {
+          toValue: 1,
+          damping: 18,
+          stiffness: 260,
+          mass: 0.8,
+          useNativeDriver: true,
+        })
+      : Animated.timing(pop, {
+          toValue: 0,
+          duration: CLOSE_MS,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        });
+    move.start();
+  }, [isOpen, pop]);
+  const scale = pop.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
+  return { opacity: pop, transform: [{ scale }] };
+}
+
+// The menu itself, next to its button.
+function MenuBox({
+  anchor: a,
+  isOpen,
+  children,
+}: {
+  anchor: MenuAnchor;
+  isOpen: boolean;
+  children: ReactNode;
+}) {
+  const screen = useWindowDimensions();
+  const pop = usePop(isOpen);
+  // Open upwards when the button is in the lower half of the screen, so the
+  // menu always has room. It lines up with the button's right edge.
+  const openUp = a.y + a.height / 2 > screen.height / 2;
+  const position = {
+    right: Math.max(EDGE, screen.width - (a.x + a.width)),
+    ...(openUp
+      ? { bottom: Math.max(EDGE, screen.height - a.y + GAP) }
+      : { top: a.y + a.height + GAP }),
+    // Grow out of the corner closest to the button.
+    transformOrigin: openUp ? 'bottom right' : 'top right',
+  } as const;
+
+  return (
+    <Animated.View style={[styles.box, styles.menu, position, pop]}>
+      <LinearGradient
+        colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0)']}
+        style={styles.highlight}
+        pointerEvents="none"
+      />
+      {children}
+    </Animated.View>
+  );
+}
+
+// The window in the middle of the screen, in soft purple. The screen behind it
+// gets a bit darker than behind a menu.
+function CenterBox({
+  isOpen,
+  children,
+}: {
+  isOpen: boolean;
+  children: ReactNode;
+}) {
+  const pop = usePop(isOpen);
+  return (
+    // box-none: a tap beside the window goes through, to the backdrop.
+    <View style={styles.center} pointerEvents="box-none">
+      <Animated.View
+        style={[StyleSheet.absoluteFill, styles.dim, { opacity: pop.opacity }]}
+        pointerEvents="none"
+      />
+      <Animated.View style={[styles.box, styles.window, pop]}>
+        <LinearGradient
+          colors={['#43207A', '#27124A', '#1A0C33']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        {children}
+      </Animated.View>
+    </View>
   );
 }
 
@@ -192,29 +251,35 @@ export function MenuItem({
   );
 }
 
-// A question in place of the rows, before something is deleted.
-export function MenuQuestion({
+// What's in the window that asks before something is deleted. Use it in a
+// PopupMenu with anchor 'center'.
+export function DeleteQuestion({
   title,
   text,
-  action,
+  action = 'Delete',
   onCancel,
   onConfirm,
 }: {
   title: string;
   text: string;
-  action: string; // on the red button
+  action?: string; // on the red button
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
-    <View style={styles.question}>
-      <Text style={styles.questionTitle}>{title}</Text>
-      <Text style={styles.questionText}>{text}</Text>
+    <>
+      <View style={styles.question}>
+        <Text style={styles.questionTitle} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text style={styles.questionText}>{text}</Text>
+      </View>
       <View style={styles.buttons}>
         <QuestionButton label="Cancel" onPress={onCancel} />
+        <View style={styles.buttonDivider} />
         <QuestionButton label={action} onPress={onConfirm} danger />
       </View>
-    </View>
+    </>
   );
 }
 
@@ -231,55 +296,70 @@ function QuestionButton({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.button,
-        danger && styles.buttonDanger,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.button, pressed && styles.itemPressed]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[styles.buttonText, danger && styles.buttonTextDanger]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
+const WINDOW_LINE = 'rgba(196, 181, 253, 0.22)'; // the window's thin lines
+
 const styles = StyleSheet.create({
   question: {
-    padding: 14,
+    paddingHorizontal: 18,
+    paddingTop: 20,
+    paddingBottom: 18,
   },
   questionTitle: {
     color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 23,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   questionText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 4,
+    color: '#CDBDEB',
+    fontSize: 14.5,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 6,
   },
   buttons: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 14,
+    borderTopWidth: 1,
+    borderColor: WINDOW_LINE,
   },
   button: {
     flex: 1,
-    height: 40,
-    borderRadius: 20,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
   },
-  buttonDanger: {
-    backgroundColor: colors.remove,
+  buttonDivider: {
+    width: 1,
+    backgroundColor: WINDOW_LINE,
   },
   buttonText: {
     color: colors.textPrimary,
-    fontSize: 14,
+    fontSize: 17,
+    fontWeight: '500',
+  },
+  buttonTextDanger: {
+    color: '#FCA5A5', // the same soft red as "Log out"
     fontWeight: '700',
   },
-  pressed: {
-    opacity: 0.6,
+  center: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  window: {
+    width: '68%',
+    maxWidth: 300,
+    borderRadius: 26,
+    borderColor: WINDOW_LINE,
   },
   dim: {
     backgroundColor: 'rgba(6, 3, 12, 0.45)',
@@ -288,6 +368,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: MENU_WIDTH,
     borderRadius: 20,
+  },
+  // What the menu and the window in the middle have in common.
+  box: {
     overflow: 'hidden',
     backgroundColor: '#1E1036',
     borderWidth: 1,

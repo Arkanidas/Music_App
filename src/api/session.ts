@@ -1,6 +1,7 @@
 import { md5 } from 'js-md5';
 import 'react-native-get-random-values'; // adds crypto.getRandomValues
 import { removeAllDownloads } from '../downloads/downloader';
+import { deleteSongInfo } from '../downloads/files';
 import { useCoverStore } from '../store/coverStore';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { useHomeStore } from '../store/homeStore';
@@ -9,7 +10,7 @@ import { usePlaylistStore } from '../store/playlistStore';
 import { useRecentSearchesStore } from '../store/recentSearchesStore';
 import { useRecommendationsStore } from '../store/recommendationsStore';
 import { useServerStore } from '../store/serverStore';
-import { useSettingsStore } from '../store/settingsStore';
+import { cleanAddress, isSafe } from '../utils/address';
 import { request, SubsonicError } from './subsonic';
 
 // TypeScript doesn't know React Native has this (from the import above).
@@ -27,6 +28,11 @@ export async function logIn(
   password: string,
 ): Promise<void> {
   const address = cleanAddress(addressInput);
+  if (!isSafe(address)) {
+    throw new Error(
+      'That address is not safe: others could read your login on the way. Use one that starts with https://, or Tailscale.',
+    );
+  }
   // The token replaces the password from here on; the password is forgotten.
   const salt = randomText();
   const token = md5(password + salt);
@@ -37,7 +43,7 @@ export async function logIn(
     throw new Error(
       error instanceof SubsonicError
         ? error.message // e.g. "Wrong username or password"
-        : `Can't reach Navidrome at ${address}. Is the Pi on, and is this phone on the same Wi-Fi?`,
+        : `Can't reach Navidrome at ${address}. Is the Pi on, and is this phone on the same Wi-Fi (or Tailscale)?`,
     );
   }
   clearUserData(); // nothing from an earlier account may stay behind
@@ -60,7 +66,6 @@ export async function loadLibrary(): Promise<void> {
     useFavouritesStore.getState().load(),
     usePlaylistStore.getState().load(),
     useCoverStore.getState().loadCovers(),
-    useSettingsStore.getState().loadSharing(),
     useHomeStore.getState().load(),
   ]);
 }
@@ -68,6 +73,7 @@ export async function loadLibrary(): Promise<void> {
 // Sets every store with personal data back to how it starts out: empty.
 function clearUserData() {
   removeAllDownloads();
+  deleteSongInfo();
   usePlayerStore.setState(usePlayerStore.getInitialState());
   useFavouritesStore.setState(useFavouritesStore.getInitialState());
   usePlaylistStore.setState(usePlaylistStore.getInitialState());
@@ -75,15 +81,6 @@ function clearUserData() {
   useHomeStore.setState(useHomeStore.getInitialState());
   useRecentSearchesStore.setState(useRecentSearchesStore.getInitialState());
   useRecommendationsStore.setState(useRecommendationsStore.getInitialState());
-}
-
-// Accepts what people type: "192.168.0.37", "192.168.0.37:4533",
-// "http://192.168.0.37:4533/app/" → "http://192.168.0.37:4533".
-function cleanAddress(input: string): string {
-  const text = input.trim().replace(/\/(app|rest)?\/?(#.*)?$/, '');
-  if (/^https?:\/\//i.test(text)) return text;
-  // Without http:// it's a home address: add Navidrome's usual port too.
-  return `http://${text}${/:\d+$/.test(text) ? '' : ':4533'}`;
 }
 
 function randomText(): string {

@@ -20,7 +20,6 @@ import {
 import { Playlist } from '../types/music';
 import { mapLimit } from '../utils/async';
 import { useFavouritesStore } from './favouritesStore';
-import { useSettingsStore } from './settingsStore';
 import { useToastStore } from './toastStore';
 
 // The user's playlists, copied from the Pi. The copy is saved on the phone,
@@ -140,11 +139,6 @@ export const usePlaylistStore = create<PlaylistState>()(
               name,
               message: isPublic ? 'is now public' : 'is now private',
             });
-            // "Share my playlists" in Settings is only on if all are public.
-            useSettingsStore
-              .getState()
-              .loadSharing()
-              .catch(() => {});
           })
           .catch(() => {
             apply(!isPublic);

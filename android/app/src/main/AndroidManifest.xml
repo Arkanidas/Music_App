@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
+    <!-- usesCleartextTraffic: the Pi is reached over plain http, at home and
+         through Tailscale (which encrypts it). React Native would turn this off
+         in finished builds. The app itself refuses http addresses on the open
+         internet (isSafe in src/utils/address.ts). -->
     <application
       android:name=".MainApplication"
       android:label="@string/app_name"
@@ -12,7 +16,7 @@
       android:roundIcon="@mipmap/ic_launcher_round"
       android:allowBackup="false"
       android:theme="@style/AppTheme"
-      android:usesCleartextTraffic="${usesCleartextTraffic}"
+      android:usesCleartextTraffic="true"
       android:supportsRtl="true">
       <activity
         android:name=".MainActivity"

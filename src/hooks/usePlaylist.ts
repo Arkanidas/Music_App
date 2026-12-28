@@ -54,6 +54,7 @@ export function usePlaylist(playlistId: string): Result {
 
 // What to show before the Pi has answered: the downloaded copy, if any.
 function startWith(playlistId: string): Result {
-  const playlist = useDownloadsStore.getState().playlists[playlistId] ?? null;
+  const { playlists, pages } = useDownloadsStore.getState();
+  const playlist = playlists[playlistId] ?? pages[playlistId] ?? null;
   return { playlist, loading: playlist === null, error: false };
 }

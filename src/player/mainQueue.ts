@@ -2,7 +2,6 @@ import { fetchAlbum } from '../api/library';
 import { fetchArtistMix } from '../api/artists';
 import { usePlayerStore } from '../store/playerStore';
 import { Song } from '../types/music';
-import { shuffled } from '../utils/shuffle';
 
 // Fills the main queue: what keeps playing after a song or album you picked
 // (see playerStore.ts for the difference with your own queue).
@@ -40,7 +39,5 @@ async function addArtist(artistId: string, albumId: string, sourceId: string) {
   if (artistId) add(await fetchArtistMix(artistId, albumId), sourceId);
 }
 
-function add(songs: Song[], sourceId: string) {
-  const { shuffle, addUpNext } = usePlayerStore.getState();
-  addUpNext(shuffle ? shuffled(songs) : songs, sourceId);
-}
+const add = (songs: Song[], sourceId: string) =>
+  usePlayerStore.getState().addUpNext(songs, sourceId);

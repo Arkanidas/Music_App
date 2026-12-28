@@ -118,6 +118,38 @@ export async function fetchArtistMix(
   return shuffled(songs).slice(0, MIX_SONGS);
 }
 
+// A few facts about an artist, for the player's Artist tab. Quicker than
+// fetchArtistPage, because it doesn't need the songs themselves.
+export type ArtistFacts = {
+  songs: number; // on the Pi
+  releases: number;
+  plays: number; // how often you played them
+  genres: string[]; // the ones they have most, at most 3
+};
+
+export async function fetchArtistFacts(artistId: string): Promise<ArtistFacts> {
+  const { artist } = await request<{ artist: { album?: SubsonicAlbum[] } }>(
+    'getArtist',
+    { id: artistId },
+  );
+  const albums = artist.album ?? [];
+  const total = (count: (album: SubsonicAlbum) => number | undefined) =>
+    albums.reduce((sum, album) => sum + (count(album) ?? 0), 0);
+  const genres = new Map<string, number>();
+  for (const { genre } of albums) {
+    if (genre) genres.set(genre, (genres.get(genre) ?? 0) + 1);
+  }
+  return {
+    songs: total(album => album.songCount),
+    releases: albums.length,
+    plays: total(album => album.playCount),
+    genres: [...genres]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([genre]) => genre),
+  };
+}
+
 // Biography, photo and similar artists.
 export async function fetchArtistInfo(artistId: string): Promise<ArtistInfo> {
   const { artistInfo2: info } = await request<{

@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ComponentProps, ComponentRef, useRef, useState } from 'react';
+import { ComponentRef, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { logIn } from '../api/session';
+import { Field } from '../components/Field';
 import { colors } from '../theme/colors';
 
 // The Pi's address on the home network, filled in to save typing.
@@ -160,42 +161,6 @@ export function LoginScreen() {
   );
 }
 
-// One text field: an icon, the input, and room for a button on the right.
-function Field({
-  icon,
-  label,
-  inputRef,
-  children,
-  ...input
-}: ComponentProps<typeof TextInput> & {
-  icon: ComponentProps<typeof MaterialCommunityIcons>['name'];
-  label: string;
-  inputRef?: ComponentProps<typeof TextInput>['ref'];
-}) {
-  return (
-    <View style={styles.field}>
-      <MaterialCommunityIcons
-        name={icon}
-        size={22}
-        color={colors.accentLight}
-      />
-      <TextInput
-        ref={inputRef}
-        style={styles.input}
-        placeholder={label}
-        accessibilityLabel={label}
-        placeholderTextColor={colors.searchPlaceholder}
-        selectionColor={colors.accent}
-        autoCapitalize="none"
-        autoCorrect={false}
-        submitBehavior="submit" // keeps the keyboard open between fields
-        {...input}
-      />
-      {children}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -228,24 +193,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     marginBottom: 28,
-  },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    height: 56,
-    paddingHorizontal: 16,
-    marginBottom: 12,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-    backgroundColor: colors.searchBackground,
-  },
-  input: {
-    flex: 1,
-    height: '100%',
-    color: colors.textPrimary,
-    fontSize: 16,
   },
   error: {
     color: colors.offline,

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SoundMeterModule"]
+  },
+  "android": {
+    "modules": ["com.musikapp.soundmeter.SoundMeterModule"]
+  }
+}

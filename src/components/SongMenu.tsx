@@ -1,10 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ComponentProps, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import type { PlaylistWithSongs } from '../api/library';
+import { downloadSong, removeSong } from '../downloads/downloader';
 import { useAddToPlaylist } from '../hooks/useAddToPlaylist';
 import { useOpenArtist } from '../hooks/useOpenArtist';
+import { songDownload, useDownloadsStore } from '../store/downloadsStore';
 import { usePlayerStore } from '../store/playerStore';
 import { useRecommendationsStore } from '../store/recommendationsStore';
+import { useServerStore } from '../store/serverStore';
 import { useToastStore } from '../store/toastStore';
 import { colors } from '../theme/colors';
 import { Song } from '../types/music';
@@ -32,6 +36,14 @@ type Props = {
   canHide?: boolean;
   // Adds "Remove from playlist", for songs on a playlist page.
   onRemove?: (song: Song) => void;
+  // Adds "Download song" / "Remove download". The playlist page it's on.
+  playlist?: PlaylistWithSongs;
+};
+
+const DOWNLOAD_LABEL = {
+  none: 'Download song',
+  busy: 'Stop download', // on its way, or waiting for its turn
+  done: 'Remove download',
 };
 
 // The options menu for one song: a header with the song, then the actions.
@@ -41,6 +53,7 @@ export function SongMenu({
   onClose,
   canHide = false,
   onRemove,
+  playlist,
 }: Props) {
   const playNext = usePlayerStore(state => state.playNext);
   const addToQueue = usePlayerStore(state => state.addToQueue);
@@ -53,12 +66,31 @@ export function SongMenu({
   // otherwise the content would vanish before the animation is done.
   const [shown, setShown] = useState(song);
   if (song && song !== shown) setShown(song);
+  const download = useDownloadsStore(state =>
+    shown ? songDownload(state, shown.id) : 'none',
+  );
+  const [shownDownload, setShownDownload] = useState(download);
+  if (song && download !== shownDownload) setShownDownload(download);
   if (!shown) return null;
 
   // Run an action, then close the menu.
   const run = (action?: () => void) => () => {
     action?.();
     onClose();
+  };
+
+  // One button that goes back and forth.
+  const toggleDownload = (page: PlaylistWithSongs) => {
+    const name = shown.title;
+    if (download !== 'none') {
+      removeSong(shown.id);
+      showToast({ name, message: 'has been removed from this phone' });
+    } else if (useServerStore.getState().pingMs === null) {
+      showToast({ name, message: "can't be downloaded: the Pi is offline" });
+    } else {
+      downloadSong(shown, page);
+      showToast({ name, message: 'is being downloaded' });
+    }
   };
 
   const items: { label: string; icon: IconName; onPress: () => void }[] = [
@@ -120,6 +152,17 @@ export function SongMenu({
         {items.map(item => (
           <MenuItem key={item.label} {...item} />
         ))}
+        {playlist && (
+          <MenuItem
+            label={DOWNLOAD_LABEL[shownDownload]}
+            icon={
+              shownDownload === 'none'
+                ? 'arrow-down-circle-outline'
+                : 'close-circle-outline'
+            }
+            onPress={run(() => toggleDownload(playlist))}
+          />
+        )}
         {onRemove && (
           <MenuItem
             label="Remove from playlist"

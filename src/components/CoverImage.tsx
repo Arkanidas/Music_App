@@ -4,6 +4,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import { coverUrl } from '../api/subsonic';
 import { coverFile } from '../downloads/files';
 import { useDownloadsStore } from '../store/downloadsStore';
+import { useServerStore } from '../store/serverStore';
 import { colors } from '../theme/colors';
 
 type Props = {
@@ -18,12 +19,15 @@ type Props = {
 export function CoverImage({ source, size, radius = 6 }: Props) {
   const box = { width: size, height: size, borderRadius: radius };
 
-  // The id of a cover that failed to load.
+  // Draws it again when the app switches to the Pi's other address.
+  const address = useServerStore(state => state.server?.address);
+  // The cover that failed to load, and from which address.
   const [failed, setFailed] = useState<string | null>(null);
+  const attempt = `${source} from ${address}`;
   // Covers of downloaded songs are on the phone, so they show without the Pi.
   const isHere = useDownloadsStore(state => !!source && !!state.covers[source]);
   const uri =
-    source && source !== failed
+    source && attempt !== failed
       ? isHere
         ? coverFile(source).uri
         : coverUrl(source, size)
@@ -45,7 +49,7 @@ export function CoverImage({ source, size, radius = 6 }: Props) {
     <Image
       source={{ uri }}
       style={[box, styles.loading]}
-      onError={() => setFailed(source)}
+      onError={() => setFailed(attempt)}
     />
   );
 }

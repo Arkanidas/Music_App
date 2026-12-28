@@ -1,5 +1,6 @@
 import { usePlaylistStore } from '../store/playlistStore';
 import { Song } from '../types/music';
+import { isSeveralArtists } from '../utils/artistNames';
 import { SubsonicAlbum, SubsonicSong, toAlbum, toSong } from './mappers';
 import { request } from './subsonic';
 
@@ -27,6 +28,11 @@ type SearchAnswer = {
   };
 };
 
+const MAX_ARTISTS = 20;
+// Many of the artists the Pi finds are left out (see isSeveralArtists), so ask
+// for a lot more. They're only names, so that isn't slower.
+const ASK_ARTISTS = 500;
+
 // The results, in the order the "All" filter shows them. search3 returns
 // matching artists, albums and songs in one go. Playlists aren't part of it,
 // so those are filtered from the list the app already has.
@@ -35,18 +41,21 @@ export async function searchLibrary(query: string): Promise<SearchItem[]> {
   if (!q) return [];
   const { searchResult3: found } = await request<SearchAnswer>('search3', {
     query: q,
-    artistCount: 20,
+    artistCount: ASK_ARTISTS,
     albumCount: 20,
     songCount: 50,
   });
 
-  const artists: SearchItem[] = (found?.artist ?? []).map(artist => ({
-    kind: 'artist',
-    id: artist.id,
-    title: artist.name,
-    subtitle: '',
-    coverArt: artist.coverArt || null,
-  }));
+  const artists: SearchItem[] = (found?.artist ?? [])
+    .filter(({ name, coverArt }) => !isSeveralArtists(name, !!coverArt))
+    .slice(0, MAX_ARTISTS)
+    .map(artist => ({
+      kind: 'artist',
+      id: artist.id,
+      title: artist.name,
+      subtitle: '',
+      coverArt: artist.coverArt || null,
+    }));
 
   const songs: SearchItem[] = (found?.song ?? []).map(toSong).map(song => ({
     kind: 'song',

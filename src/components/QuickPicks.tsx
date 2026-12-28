@@ -18,7 +18,7 @@ type Props = {
 };
 
 const SONGS_PER_PAGE = 4;
-const MAX_PAGES = 3;
+const MAX_PAGES = 4;
 // How much of the next page shows on the right edge. The visible edge
 // tells the user they can swipe sideways for more.
 const PEEK = 48;

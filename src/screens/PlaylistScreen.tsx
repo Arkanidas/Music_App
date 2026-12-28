@@ -131,7 +131,8 @@ function PlaylistView({
   const togglePlay = usePlayerStore(state => state.togglePlay);
   const toggleShuffle = usePlayerStore(state => state.toggleShuffle);
   const playPlaylist = usePlayerStore(state => state.playPlaylist);
-  // Plays this playlist, from one song or (without index) from the top.
+  // Plays this playlist, from one song or (without index) from the top;
+  // with shuffle on, from a random song.
   const play = useCallback(
     (index?: number) => {
       playPlaylist(playlist.songs, playlist.id, index);
@@ -508,6 +509,7 @@ function PlaylistView({
         anchor={menu?.anchor ?? null}
         onClose={() => setMenu(null)}
         onRemove={playlist.editable ? removeSong : undefined}
+        playlist={playlist}
       />
       <PlaylistMenu
         playlist={playlist}

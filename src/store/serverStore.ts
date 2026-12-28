@@ -4,9 +4,16 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 // The Pi the app is logged in to. The password itself is never kept, only a
 // token made from it (see logIn in api/session.ts).
+export type Addresses = { home: string; away: string | null };
+
 export type ServerInfo = {
   name: string; // shown in Settings, e.g. "Raspberry Pi"
-  address: string; // e.g. "http://192.168.0.37:4533"
+  // The address in use now, e.g. "http://192.168.0.37:4533". It's always one of
+  // the two below; the app switches by itself (see api/server.ts).
+  address: string;
+  // The same Pi, on your own Wi-Fi and from anywhere else. Not there in logins
+  // from before this existed: use addressesOf.
+  addresses?: Addresses;
   username: string;
   salt: string; // a random text…
   token: string; // …and md5(password + salt), which proves you know the password
@@ -46,7 +53,5 @@ export const useServerStore = create<ServerState>()(
   ),
 );
 
-// "http://192.168.0.37:4533" → "192.168.0.37", for showing in Settings.
-export function hostOf(address: string): string {
-  return address.replace(/^\w+:\/\//, '').replace(/[:/].*$/, '');
-}
+export const addressesOf = (server: ServerInfo): Addresses =>
+  server.addresses ?? { home: server.address, away: null };

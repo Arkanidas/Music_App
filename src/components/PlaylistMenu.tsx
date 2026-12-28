@@ -5,11 +5,11 @@ import { usePlaylistStore } from '../store/playlistStore';
 import { useToastStore } from '../store/toastStore';
 import { Playlist } from '../types/music';
 import {
+  DeleteQuestion,
   MenuAnchor,
   MenuDivider,
   MenuItem,
   MenuList,
-  MenuQuestion,
   openFromMenu,
   PopupMenu,
 } from './PopupMenu';
@@ -22,8 +22,8 @@ type Props = {
 };
 
 // The menu of a whole playlist, behind the ⋮ in its top corner. (Its name and
-// cover are changed with the pen on the cover.) "Delete playlist" first turns the menu into a question,
-// because deleting can't be undone.
+// cover are changed with the pen on the cover.) "Delete playlist" first asks
+// if you're sure, in a window in the middle, because it can't be undone.
 export function PlaylistMenu({ playlist, anchor, onClose, onDeleted }: Props) {
   const navigation = useNavigation();
   const [asking, setAsking] = useState(false);
@@ -61,12 +61,11 @@ export function PlaylistMenu({ playlist, anchor, onClose, onDeleted }: Props) {
   };
 
   return (
-    <PopupMenu anchor={anchor} onClose={onClose}>
+    <PopupMenu anchor={anchor && asking ? 'center' : anchor} onClose={onClose}>
       {asking ? (
-        <MenuQuestion
-          title={`Delete “${name}”?`}
-          text="This can't be undone. The songs stay on your Pi."
-          action="Delete"
+        <DeleteQuestion
+          title={`Delete ${name}?`}
+          text={`“${name}” will be removed.\nThis cannot be undone.`}
           onCancel={onClose}
           onConfirm={remove}
         />

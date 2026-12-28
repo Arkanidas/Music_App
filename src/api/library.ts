@@ -175,7 +175,7 @@ export async function fetchQuickPicks(): Promise<Song[]> {
   const picks = [
     ...shuffled(known).slice(0, 8),
     ...(random.randomSongs?.song ?? []).map(toSong),
-  ].slice(0, 24);
+  ].slice(0, 28);
   // The same song can be in both lists: keep it once.
   return shuffled([...new Map(picks.map(song => [song.id, song])).values()]);
 }

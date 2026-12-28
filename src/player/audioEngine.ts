@@ -17,6 +17,7 @@ import { usePlaysStore } from '../store/playsStore';
 import { useServerStore } from '../store/serverStore';
 import { useToastStore } from '../store/toastStore';
 import { Song } from '../types/music';
+import { wait } from '../utils/wait';
 import { followOffline } from './offline';
 
 // Makes the sound. The player store says what should be playing; this file
@@ -58,6 +59,23 @@ const SETTLE_MS = 700;
 // player reports that as "the song just finished", which it didn't.
 let lastCleared = 0;
 
+// The Pi's address when the player was made (see recover).
+let loadedFrom: string | undefined;
+const addressNow = () => useServerStore.getState().server?.address;
+const NETWORK_CHANGE_MS = 4000;
+
+// Where the song is right now, more exactly than the store's whole seconds.
+// For everything that moves along with the music.
+export function playbackSeconds(): number {
+  const { current, position } = usePlayerStore.getState();
+  if (!player || loaded[index] !== current?.id) return position;
+  const seconds = player.currentTime;
+  // Just jumped to another place, and the player isn't there yet.
+  const isOnItsWay =
+    Date.now() - lastOrder < SETTLE_MS && Math.abs(seconds - position) > 1.5;
+  return isOnItsWay ? position : seconds;
+}
+
 // ─── The store → the audio player ───────────────────────────────────────────
 
 function follow(state: State, before: State) {
@@ -77,8 +95,8 @@ function follow(state: State, before: State) {
     moveTo(current);
     player.updateLockScreenMetadata(describe(current));
   }
-  if (changedSong || state.repeat !== before.repeat) {
-    player.loop = state.repeat === 'one' ? 'single' : 'none';
+  if (changedSong || state.loopSong !== before.loopSong) {
+    player.loop = state.loopSong ? 'single' : 'none';
   }
   if (changedSong || songAfter(state) !== songAfter(before)) {
     prepareNext(state);
@@ -104,9 +122,10 @@ function load(state: State) {
   player = createAudioPlaylist({
     sources: [sourceOf(current)],
     updateInterval: 500,
-    loop: state.repeat === 'one' ? 'single' : 'none',
+    loop: state.loopSong ? 'single' : 'none',
   });
   loaded = [current.id];
+  loadedFrom = addressNow();
   index = 0;
   lastOrder = Date.now();
   player.addListener('playlistStatusUpdate', onStatus);
@@ -261,23 +280,31 @@ function sourceOf(song: Song) {
 }
 
 // After an error the audio player is of no more use, so it's thrown away. If
-// the Pi still answers, the file itself must be the problem: try it again,
-// converted. Otherwise the connection is gone: go on with the next song that's
+// the Pi moved to its other address, go on from there. If it still answers at the
+// same one, the file itself must be the problem: try it again, converted.
+// Otherwise the connection is gone: go on with the next song that's
 // downloaded, or pause where we are.
 async function recover() {
   const song = usePlayerStore.getState().current;
+  const address = loadedFrom;
   unload();
   if (!song) return;
   await checkServer();
+  if (useServerStore.getState().pingMs === null) {
+    // Going from Wi-Fi to mobile data takes the phone a moment.
+    await wait(NETWORK_CHANGE_MS);
+    await checkServer();
+  }
   const online = useServerStore.getState().pingMs !== null;
+  const hasMoved = online && addressNow() !== address;
   // The downloaded file is broken: get it again, and stream it meanwhile. Only
   // when the Pi answers, so a file is never thrown away without a new one.
-  if (online && songUri(song.id)) forgetSong(song.id);
+  if (online && !hasMoved && songUri(song.id)) forgetSong(song.id);
   const state = usePlayerStore.getState();
   // Meanwhile something else was started or paused: nothing left to fix.
   if (player || !state.isPlaying || state.current?.id !== song.id) return;
-  if (online && !toConvert.has(song.id)) {
-    toConvert.add(song.id);
+  if (hasMoved || (online && !toConvert.has(song.id))) {
+    if (!hasMoved) toConvert.add(song.id);
     load(state);
     return;
   }
@@ -313,7 +340,7 @@ function countListening(song: Song, seconds: number) {
   const step = seconds - listening.last;
   listening.last = seconds;
   if (step > 0 && step <= 3) listening.heard += step;
-  // Back at the start after it counted (repeat): a new round.
+  // Back at the start after it counted (loop): a new round.
   if (step < 0 && seconds <= 1 && listening.counted) {
     listening.heard = 0;
     listening.counted = false;
@@ -343,7 +370,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function save() {
   const { current, queue, upNext, history, nextIndex, ...rest } =
     usePlayerStore.getState();
-  const { sourceId, shuffle, repeat, loops, position } = rest;
+  const { sourceId, shuffle, loopSong, loops, position } = rest;
+  const { order, queueOrder } = rest;
   const saved = {
     current,
     queue: queue.slice(0, MAX_SAVED),
@@ -352,9 +380,12 @@ function save() {
     history: history.slice(-MAX_SAVED), // the last ones
     sourceId,
     shuffle,
-    repeat,
+    loopSong,
     loops,
     position,
+    // Half an order would put songs in the wrong place, so then none.
+    order: order.length > MAX_SAVED ? [] : order,
+    queueOrder: queueOrder && queueOrder.slice(0, MAX_SAVED),
   };
   AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
 }
@@ -382,6 +413,16 @@ export function startAudioEngine(): () => void {
     if (player) prepareNext(usePlayerStore.getState());
   });
 
+  // The Pi moved to its other address: get the waiting song from there. (The one
+  // that's playing carries on with what it has, see recover.)
+  const stopMoving = useServerStore.subscribe((state, before) => {
+    if (state.server?.address === before.server?.address) return;
+    if (!player || loaded.length <= index + 1) return;
+    loaded.pop();
+    player.remove(loaded.length);
+    prepareNext(usePlayerStore.getState());
+  });
+
   const stopFollowing = usePlayerStore.subscribe((state, before) => {
     follow(state, before);
     // Not on every second that passes, only when something else changed.
@@ -392,7 +433,7 @@ export function startAudioEngine(): () => void {
       state.sourceId !== before.sourceId ||
       state.isPlaying !== before.isPlaying ||
       state.shuffle !== before.shuffle ||
-      state.repeat !== before.repeat
+      state.loopSong !== before.loopSong
     ) {
       clearTimeout(saveTimer);
       // Android stops timers while the app is in the background.
@@ -402,9 +443,12 @@ export function startAudioEngine(): () => void {
     }
   });
   return () => {
+    stopMoving();
     stopFollowing();
     stopOffline();
     clearTimeout(recheck);
     unload();
+    // So the app doesn't say it's playing when it's opened again.
+    usePlayerStore.setState({ isPlaying: false });
   };
 }

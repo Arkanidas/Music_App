@@ -1,5 +1,9 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import {
+  CommonActions,
+  useFocusEffect,
+  useNavigation,
+} from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ReactNode, useCallback, useState } from 'react';
 import {
@@ -16,12 +20,12 @@ import { logOut } from '../api/session';
 import { fetchListeningSeconds } from '../api/stats';
 import { PillSwitch } from '../components/PillSwitch';
 import { SignalBars } from '../components/SignalBars';
-import { ToggleSwitch } from '../components/ToggleSwitch';
 import { APP_VERSION } from '../data/appInfo';
 import { useTabBarSpace } from '../navigation/GlassTabBar';
-import { hostOf, useServerStore } from '../store/serverStore';
+import { addressesOf, useServerStore } from '../store/serverStore';
 import { DownloadQuality, useSettingsStore } from '../store/settingsStore';
 import { colors } from '../theme/colors';
+import { hostOf } from '../utils/address';
 import { formatTotalTime } from '../utils/format';
 import { pingQuality } from '../utils/ping';
 
@@ -37,7 +41,7 @@ const QUALITY_HINT: Record<DownloadQuality, string> = {
 };
 
 // The Settings tab: the Pi connection, listening time, download quality,
-// playlist sharing and logging out. Every value comes from Navidrome or is
+// and logging out. (Sharing is per playlist, in its ⋮ menu.) Every value comes from Navidrome or is
 // a choice saved on the phone, so no extra database is needed.
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -47,8 +51,6 @@ export function SettingsScreen() {
   const setDownloadQuality = useSettingsStore(
     state => state.setDownloadQuality,
   );
-  const sharePlaylists = useSettingsStore(state => state.sharePlaylists);
-  const setSharePlaylists = useSettingsStore(state => state.setSharePlaylists);
 
   // Total listening time, re-loaded every time the tab is opened, so it
   // includes what was played since last time. null = still loading.
@@ -72,6 +74,9 @@ export function SettingsScreen() {
         { paddingTop: insets.top + 24, paddingBottom: tabBarSpace + 8 },
       ]}
       showsVerticalScrollIndicator={false}
+      // Everything fits on most phones. It only scrolls on a small screen or
+      // with large text, and doesn't bounce when there's nothing to scroll.
+      alwaysBounceVertical={false}
     >
       <Text style={styles.title}>Settings</Text>
 
@@ -99,21 +104,6 @@ export function SettingsScreen() {
         </View>
       </Card>
 
-      <SectionTitle>Sharing</SectionTitle>
-      <Card style={styles.row}>
-        <View style={styles.rowText}>
-          <Text style={styles.rowLabel}>Share my playlists</Text>
-          <Text style={styles.hint}>
-            Others on this Pi can see and play them in their library
-          </Text>
-        </View>
-        <ToggleSwitch
-          value={sharePlaylists}
-          onChange={setSharePlaylists}
-          accessibilityLabel="Share my playlists"
-        />
-      </Card>
-
       {/* Stops the music, forgets the login and everything of this user on
           the phone, and goes back to the login page. */}
       <Pressable
@@ -139,52 +129,65 @@ function confirmLogOut() {
 
 // ─── The Pi connection card ────────────────────────────────────────────────
 // Name and address on the left; signal bars, ping time and a verdict on the
-// right. The ping is measured by useServerPing (started in App.tsx).
+// right. The ping is measured by useServerPing (started in App.tsx). Tap it to
+// change the Pi's addresses.
 function ServerCard() {
   const server = useServerStore(state => state.server);
   const pingMs = useServerStore(state => state.pingMs);
   const checking = pingMs === undefined; // no answer yet since start-up
   const quality = pingQuality(pingMs ?? null);
+  const navigation = useNavigation();
+  const isAway = !!server && server.address === addressesOf(server).away;
 
   return (
-    <LinearGradient
-      colors={['rgba(124, 58, 237, 0.32)', 'rgba(124, 58, 237, 0.12)']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.serverCard}
+    <Pressable
+      onPress={() => navigation.dispatch(CommonActions.navigate('Connection'))}
+      accessibilityRole="button"
+      accessibilityLabel="Connection to the Pi"
+      style={({ pressed }) => pressed && styles.pressed}
     >
-      <View style={styles.serverIcon}>
-        <MaterialCommunityIcons
-          name="server"
-          size={24}
-          color={colors.textPrimary}
-        />
-      </View>
-      <View style={styles.serverText}>
-        <Text style={styles.serverName} numberOfLines={1}>
-          {server?.name}
-        </Text>
-        <Text style={styles.serverAddress} numberOfLines={1}>
-          {hostOf(server?.address ?? '')}
-        </Text>
-      </View>
-      <View style={styles.ping}>
-        <View style={styles.pingTop}>
-          <SignalBars lit={checking ? 0 : quality.bars} color={quality.color} />
-          <Text style={styles.pingMs}>
-            {pingMs == null ? '—' : `${pingMs} ms`}
+      <LinearGradient
+        colors={['rgba(124, 58, 237, 0.32)', 'rgba(124, 58, 237, 0.12)']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.serverCard}
+      >
+        <View style={styles.serverIcon}>
+          <MaterialCommunityIcons
+            name="server"
+            size={24}
+            color={colors.textPrimary}
+          />
+        </View>
+        <View style={styles.serverText}>
+          <Text style={styles.serverName} numberOfLines={1}>
+            {server?.name}
+          </Text>
+          <Text style={styles.serverAddress} numberOfLines={1}>
+            {isAway ? 'Away' : 'Home'} · {hostOf(server?.address ?? '')}
           </Text>
         </View>
-        <Text
-          style={[
-            styles.pingLabel,
-            { color: checking ? colors.textSecondary : quality.color },
-          ]}
-        >
-          {checking ? 'Checking…' : quality.label}
-        </Text>
-      </View>
-    </LinearGradient>
+        <View style={styles.ping}>
+          <View style={styles.pingTop}>
+            <SignalBars
+              lit={checking ? 0 : quality.bars}
+              color={quality.color}
+            />
+            <Text style={styles.pingMs}>
+              {pingMs == null ? '—' : `${pingMs} ms`}
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.pingLabel,
+              { color: checking ? colors.textSecondary : quality.color },
+            ]}
+          >
+            {checking ? 'Checking…' : quality.label}
+          </Text>
+        </View>
+      </LinearGradient>
+    </Pressable>
   );
 }
 
@@ -291,9 +294,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-  },
-  rowText: {
-    flex: 1,
   },
   rowLabel: {
     color: colors.textPrimary,

@@ -45,7 +45,8 @@ export function QueueScreen() {
   const showsCurrent = inQueue || queue.length === 0;
   const song = showsCurrent ? current : queue[0];
   const playing = showsCurrent && isPlaying;
-  // Pause while it plays. Play always starts the queue from the top; to
+  // Pause while it plays. Play always starts the queue from the top (or
+  // with a random song when shuffle is on); to
   // carry on where you paused, there's the Now Playing pill.
   const onPlay = () =>
     playing || queue.length === 0 ? togglePlay() : startQueue();

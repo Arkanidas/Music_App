@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { ComponentRef, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { PlaylistWithSongs } from '../api/library';
 import { downloadPlaylist, removeDownload } from '../downloads/downloader';
@@ -8,7 +8,7 @@ import { usePlaylistDownload } from '../store/downloadsStore';
 import { useServerStore } from '../store/serverStore';
 import { useToastStore } from '../store/toastStore';
 import { colors } from '../theme/colors';
-import { MenuAnchor, MenuQuestion, PopupMenu } from './PopupMenu';
+import { DeleteQuestion, PopupMenu } from './PopupMenu';
 
 const SIZE = 28;
 const STROKE = 2.3;
@@ -23,8 +23,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 //  • Tapping it again asks whether to stop, or to delete the download.
 export function DownloadButton({ playlist }: { playlist: PlaylistWithSongs }) {
   const progress = usePlaylistDownload(playlist.id); // null = not downloaded
-  const button = useRef<ComponentRef<typeof View>>(null);
-  const [question, setQuestion] = useState<MenuAnchor | null>(null);
+  const [asking, setAsking] = useState(false);
   const started = progress !== null;
   const done = progress === 1;
 
@@ -41,9 +40,7 @@ export function DownloadButton({ playlist }: { playlist: PlaylistWithSongs }) {
 
   const onPress = () => {
     if (started) {
-      button.current?.measureInWindow((x, y, width, height) =>
-        setQuestion({ x, y, width, height }),
-      );
+      setAsking(true);
     } else if (useServerStore.getState().pingMs === null) {
       useToastStore.getState().showToast({
         name: playlist.name,
@@ -70,7 +67,6 @@ export function DownloadButton({ playlist }: { playlist: PlaylistWithSongs }) {
   return (
     <>
       <Pressable
-        ref={button}
         onPress={onPress}
         disabled={playlist.songs.length === 0 && !started}
         hitSlop={8}
@@ -106,18 +102,21 @@ export function DownloadButton({ playlist }: { playlist: PlaylistWithSongs }) {
         />
       </Pressable>
 
-      <PopupMenu anchor={question} onClose={() => setQuestion(null)}>
-        <MenuQuestion
-          title={done ? 'Remove the download?' : 'Stop downloading?'}
+      <PopupMenu
+        anchor={asking ? 'center' : null}
+        onClose={() => setAsking(false)}
+      >
+        <DeleteQuestion
+          title={done ? 'Delete download?' : 'Stop downloading?'}
           text={
             done
-              ? 'The songs are deleted from this phone. They stay on your Pi, and in this playlist.'
-              : 'The songs that are already on this phone are deleted. They stay on your Pi.'
+              ? `“${playlist.name}” will be removed from this phone. It stays on your Pi.`
+              : 'The songs saved so far will be removed from this phone.'
           }
-          action={done ? 'Remove' : 'Stop'}
-          onCancel={() => setQuestion(null)}
+          action={done ? 'Delete' : 'Stop'}
+          onCancel={() => setAsking(false)}
           onConfirm={() => {
-            setQuestion(null);
+            setAsking(false);
             removeDownload(playlist.id);
           }}
         />
