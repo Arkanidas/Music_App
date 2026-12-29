@@ -17,6 +17,7 @@ export type SubsonicSong = {
   albumId?: string;
   coverArt?: string;
   genre?: string;
+  genres?: { name: string }[];
   playCount?: number;
   suffix?: string;
   played?: string; // when this user last played it
@@ -65,6 +66,7 @@ export function toSong(song: SubsonicSong): Song {
     albumId: song.albumId ?? '',
     coverArt: song.coverArt || null,
     genre: song.genre || undefined,
+    genres: song.genres?.map(({ name }) => name),
     playCount: song.playCount ?? 0,
     suffix: song.suffix?.toLowerCase(),
   };

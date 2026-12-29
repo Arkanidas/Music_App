@@ -16,6 +16,7 @@ import { waveBars } from '../utils/wave';
 const BAR_WIDTH = 3;
 const BAR_GAP = 2.5;
 const HEIGHT = 56; // the tallest bar
+const UNPLAYED = 'rgba(255, 255, 255, 0.2)';
 const WAITING = 0.08; // how high the bars are until the song is measured
 
 // How far a finger may stray outside the bars before the drag is cancelled. A
@@ -35,10 +36,11 @@ type Props = {
   duration: number; // seconds
   position: number; // seconds played, for the times under the bars
   onSeek: (seconds: number) => void;
+  color?: string; // of the played part; white without one
 };
 
 // The song's progress drawn as a sound wave: bars standing on a line, the
-// played part bright and the rest dim. The bright part flows through the bars at
+// played part in `color` and the rest dim. The coloured part flows through the bars at
 // the speed of the song. Tap or drag anywhere on it to jump
 // to that point in the song; while dragging, the times follow your finger.
 // Leaving the timeline cancels the drag: it goes back to where the song is.
@@ -46,7 +48,13 @@ type Props = {
 // The bars are measured from the music itself: a short bar is a quiet, low part
 // and a tall one a strong, high part. The first time a song is played that
 // takes a moment; until then the bars are flat, and then they grow.
-export function WaveformSlider({ songId, duration, position, onSeek }: Props) {
+export function WaveformSlider({
+  songId,
+  duration,
+  position,
+  onSeek,
+  color = colors.textPrimary,
+}: Props) {
   const [width, setWidth] = useState(0);
   // While dragging: where the finger is (0–1). null when not dragging.
   const [dragging, setDragging] = useState<number | null>(null);
@@ -182,8 +190,8 @@ export function WaveformSlider({ songId, duration, position, onSeek }: Props) {
         }}
         {...pan.panHandlers}
       >
-        <Bars heights={heights} grow={grow} />
-        {/* The played part: the same bars in white, seen through a window
+        <Bars heights={heights} grow={grow} color={UNPLAYED} />
+        {/* The played part: the same bars in colour, seen through a window
             that slides to the right with the music. The bars in it slide
             the other way just as fast, so they stay where they are. */}
         <Animated.View
@@ -195,7 +203,7 @@ export function WaveformSlider({ songId, duration, position, onSeek }: Props) {
           ]}
         >
           <Animated.View style={{ width, transform: [{ translateX: barsX }] }}>
-            <Bars heights={heights} grow={grow} played />
+            <Bars heights={heights} grow={grow} color={color} />
           </Animated.View>
         </Animated.View>
         {/* During a drag: the same, up to your finger. */}
@@ -205,7 +213,7 @@ export function WaveformSlider({ songId, duration, position, onSeek }: Props) {
             style={[styles.window, { width: dragging * width }]}
           >
             <View style={{ width }}>
-              <Bars heights={heights} grow={grow} played />
+              <Bars heights={heights} grow={grow} color={color} />
             </View>
           </View>
         )}
@@ -225,11 +233,11 @@ export function WaveformSlider({ songId, duration, position, onSeek }: Props) {
 const Bars = memo(function BarRow({
   heights,
   grow,
-  played = false,
+  color,
 }: {
   heights: number[]; // 0–1
   grow: Animated.Value; // 0 = still flat, 1 = at their full height
-  played?: boolean;
+  color: string;
 }) {
   return (
     <View pointerEvents="none" style={styles.bars}>
@@ -238,8 +246,8 @@ const Bars = memo(function BarRow({
           key={i}
           style={[
             styles.bar,
-            played ? styles.played : styles.unplayed,
             {
+              backgroundColor: color,
               height: h * HEIGHT,
               transform: [
                 {
@@ -283,12 +291,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: BAR_WIDTH / 2,
     borderTopRightRadius: BAR_WIDTH / 2,
     transformOrigin: 'bottom', // grows upwards
-  },
-  played: {
-    backgroundColor: colors.textPrimary,
-  },
-  unplayed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
   },
   times: {
     flexDirection: 'row',

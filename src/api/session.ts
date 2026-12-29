@@ -4,6 +4,7 @@ import { removeAllDownloads } from '../downloads/downloader';
 import { deleteSongInfo } from '../downloads/files';
 import { useCoverStore } from '../store/coverStore';
 import { useFavouritesStore } from '../store/favouritesStore';
+import { useGenresStore } from '../store/genresStore';
 import { useHomeStore } from '../store/homeStore';
 import { usePlayerStore } from '../store/playerStore';
 import { usePlaylistStore } from '../store/playlistStore';
@@ -79,6 +80,7 @@ function clearUserData() {
   usePlaylistStore.setState(usePlaylistStore.getInitialState());
   useCoverStore.setState(useCoverStore.getInitialState());
   useHomeStore.setState(useHomeStore.getInitialState());
+  useGenresStore.setState(useGenresStore.getInitialState());
   useRecentSearchesStore.setState(useRecentSearchesStore.getInitialState());
   useRecommendationsStore.setState(useRecommendationsStore.getInitialState());
 }

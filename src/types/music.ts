@@ -15,6 +15,7 @@ export type Song = {
   // into a picture in the size it needs. null = no cover.
   coverArt: string | null;
   genre?: string; // e.g. 'Synthwave' (Subsonic sends it with each song)
+  genres?: string[]; // all of them, when the file has more than one
   playCount?: number; // how often this user played it (Navidrome counts per user)
   suffix?: string; // the file type, e.g. 'flac' or 'mp3'
 };

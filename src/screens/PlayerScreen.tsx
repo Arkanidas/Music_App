@@ -22,6 +22,8 @@ import { ArtistPanel } from '../components/ArtistPanel';
 import { BubbleReveal } from '../components/BubbleReveal';
 import { CoverImage } from '../components/CoverImage';
 import { ArtistLink } from '../components/ArtistLink';
+import { Fade } from '../components/Fade';
+import { GenreBackground } from '../components/GenreBackground';
 import { HeartButton } from '../components/HeartButton';
 import { LyricsPanel } from '../components/LyricsPanel';
 import { RainbowGlow } from '../components/RainbowGlow';
@@ -29,6 +31,7 @@ import { PlayerTab, PlayerTabs } from '../components/PlayerTabs';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
 import { WaveformSlider } from '../components/WaveformSlider';
 import { useBubbleClose } from '../hooks/useBubbleClose';
+import { useGenre } from '../hooks/useGenre';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { usePlayerStore } from '../store/playerStore';
 import { OwnBlurTarget } from '../theme/BlurTarget';
@@ -59,11 +62,12 @@ export function PlayerScreen() {
   const isFavourite = useFavouritesStore(state =>
     current ? state.songIds[current.id] === true : false,
   );
+  const genre = useGenre(current);
   const toggleFavourite = useFavouritesStore(state => state.toggleFavourite);
 
   const [tab, setTab] = useState<PlayerTab>('controls');
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
-  // What's behind the bottom section: the glass bar on top of it blurs this.
+  // The page's background: the glass bar at the bottom blurs this.
   const backdrop = useRef<ComponentRef<typeof View>>(null);
   const menuButton = useRef<ComponentRef<typeof View>>(null);
 
@@ -97,13 +101,16 @@ export function PlayerScreen() {
     <BubbleReveal closing={closing} onClosed={onClosed}>
       <OwnBlurTarget>
         <View style={[styles.page, { paddingTop: insets.top }]}>
-          {/* Plain dark purple fading to black (the genre lights from
-            GenreBackground.tsx are kept for later). */}
-          <LinearGradient
-            colors={[colors.backgroundTop, colors.background]}
-            locations={[0, 0.6]}
-            style={StyleSheet.absoluteFill}
-          />
+          {/* Dark purple fading to black, and on top of that the moving
+              background of the song's genre, if it has one. */}
+          <BlurTargetView ref={backdrop} style={StyleSheet.absoluteFill}>
+            <LinearGradient
+              colors={[colors.backgroundTop, colors.background]}
+              locations={[0, 0.6]}
+              style={StyleSheet.absoluteFill}
+            />
+            <GenreBackground genre={genre} />
+          </BlurTargetView>
 
           <CloseButton onPress={navigation.goBack} />
 
@@ -152,17 +159,18 @@ export function PlayerScreen() {
 
           {/* ── Bottom section: the open panel, then the icons ── */}
           <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-            <BlurTargetView
-              ref={backdrop}
-              style={[StyleSheet.absoluteFill, styles.bottomFill]}
-            >
+            {/* A panel of its own, unless the genre has a background: that
+                one runs on behind the whole page. */}
+            <Fade visible={!genre}>
               <LinearGradient
                 colors={['#1E1236', colors.background]}
-                style={StyleSheet.absoluteFill}
+                style={[StyleSheet.absoluteFill, styles.bottomFill]}
               />
-            </BlurTargetView>
+            </Fade>
             <FadeIn key={tab} style={styles.panel}>
-              {tab === 'controls' && <ControlsPanel song={current} />}
+              {tab === 'controls' && (
+                <ControlsPanel song={current} color={genre?.color} />
+              )}
               {tab === 'lyrics' && <LyricsPanel song={current} />}
               {tab === 'artist' && (
                 <ArtistPanel
@@ -189,7 +197,13 @@ export function PlayerScreen() {
 // ─── The Controls panel: waveform and play buttons ─────────────────────────
 // Its own component so that only this part re-draws every second as the
 // song plays, not the cover and title above.
-function ControlsPanel({ song }: { song: Song }) {
+function ControlsPanel({
+  song,
+  color,
+}: {
+  song: Song;
+  color?: string; // of the timeline
+}) {
   const isPlaying = usePlayerStore(state => state.isPlaying);
   const position = usePlayerStore(state => state.position);
   const shuffle = usePlayerStore(state => state.shuffle);
@@ -210,6 +224,7 @@ function ControlsPanel({ song }: { song: Song }) {
         duration={song.duration}
         position={position}
         onSeek={setPosition}
+        color={color}
       />
       <View style={styles.controls}>
         <SmallButton
@@ -411,15 +426,13 @@ const styles = StyleSheet.create({
   // Bottom section: a panel with rounded top corners, filling the rest
   bottom: {
     flex: 1,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    borderTopWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    paddingTop: 20,
+    paddingTop: 21,
   },
   bottomFill: {
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
+    borderTopWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     overflow: 'hidden',
   },
   panel: {
