@@ -9,6 +9,7 @@ import { Fade } from './Fade';
 // it just goes on.
 export function GenreBackground({ genre }: { genre: Genre | null }) {
   const isPlaying = usePlayerStore(state => state.isPlaying);
+  const songId = usePlayerStore(state => state.current?.id ?? null);
   // Normally one; two while one makes way for the other.
   const [shown, setShown] = useState<Genre[]>([]);
   if (genre && !shown.includes(genre)) setShown([...shown, genre]);
@@ -20,7 +21,10 @@ export function GenreBackground({ genre }: { genre: Genre | null }) {
       appear
       onGone={() => setShown(all => all.filter(other => other !== item))}
     >
-      <item.Background isPlaying={isPlaying} />
+      <item.Background
+        isPlaying={isPlaying}
+        songId={item === genre ? songId : null}
+      />
     </Fade>
   ));
 }

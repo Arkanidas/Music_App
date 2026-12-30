@@ -16,6 +16,7 @@ import java.nio.ByteOrder
 import kotlin.coroutines.coroutineContext
 import kotlin.math.PI
 import kotlin.math.asin
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sqrt
 
@@ -37,12 +38,17 @@ class SoundMeterModule : Module() {
         // can't do that and drops some: once more, one by one.
         val quick = measure(uri, seconds, BATCH_BYTES)
         val result = if (quick.isWhole) quick else measure(uri, seconds, 0)
-        mapOf("power" to result.power, "tone" to result.tone)
+        mapOf("power" to result.power, "tone" to result.tone, "bass" to result.bass)
       }
     }
   }
 
-  private class Result(val power: List<Double>, val tone: List<Double>, val isWhole: Boolean)
+  private class Result(
+    val power: List<Double>,
+    val tone: List<Double>,
+    val bass: List<Double>,
+    val isWhole: Boolean
+  )
 
   // `batchBytes`: how much compressed sound to send at once (0: one frame).
   private suspend fun measure(uri: String, seconds: Double, batchBytes: Int): Result {
@@ -123,7 +129,7 @@ class SoundMeterModule : Module() {
       val done = meter ?: throw IllegalArgumentException("No sound in this file")
       done.finish()
       val measured = done.power.size * seconds
-      return Result(done.power, done.tone, measured >= lastTime / 1e6 - 1)
+      return Result(done.power, done.tone, done.bass, measured >= lastTime / 1e6 - 1)
     } finally {
       codec?.release()
       extractor.release()
@@ -137,20 +143,28 @@ class SoundMeterModule : Module() {
   }
 }
 
-// Adds up samples and writes down two numbers for each piece:
+// Adds up samples and writes down three numbers for each piece:
 //  power: how strong the sound is (0–1, the average of each sample squared)
 //  tone:  how high it sounds, in Hz. A high tone goes up and down quickly, so
 //         neighbouring samples differ a lot; a low one changes slowly. The
 //         differences compared to the strength give the average pitch.
+//  bass:  how strong only the low tones are, like the kick of a drum. Each
+//         sample moves a value just a small step towards itself, so quick
+//         (high) ups and downs cancel out. Twice, to lose more of them.
 private class Meter(private val rate: Int, private val channels: Int, seconds: Double) {
   val power = ArrayList<Double>()
   val tone = ArrayList<Double>()
+  val bass = ArrayList<Double>()
 
   private val pieceSize = (rate * seconds).toInt() * channels
   private val previous = FloatArray(channels)
+  private val step = (1 - exp(-2 * PI * BASS_HZ / rate)).toFloat()
+  private val low = FloatArray(channels)
+  private val lower = FloatArray(channels)
   private var count = 0
   private var strength = 0.0
   private var change = 0.0
+  private var lowStrength = 0.0
 
   fun add(samples: FloatArray) {
     var i = 0
@@ -160,17 +174,22 @@ private class Meter(private val rate: Int, private val channels: Int, seconds: D
       count += end - i
       var sum = 0.0
       var steps = 0.0
+      var lows = 0.0
       while (i < end) {
         for (channel in 0 until channels) {
           val sample = samples[i++]
-          val step = sample - previous[channel]
+          val difference = sample - previous[channel]
           previous[channel] = sample
           sum += sample * sample
-          steps += step * step
+          steps += difference * difference
+          low[channel] += step * (sample - low[channel])
+          lower[channel] += step * (low[channel] - lower[channel])
+          lows += lower[channel] * lower[channel]
         }
       }
       strength += sum
       change += steps
+      lowStrength += lows
       if (count == pieceSize) finish()
     }
   }
@@ -180,8 +199,14 @@ private class Meter(private val rate: Int, private val channels: Int, seconds: D
     power.add(strength / count)
     val ratio = if (strength > 0) min(1.0, sqrt(change / strength) / 2) else 0.0
     tone.add(asin(ratio) * rate / PI)
+    bass.add(lowStrength / count)
     count = 0
     strength = 0.0
     change = 0.0
+    lowStrength = 0.0
+  }
+
+  private companion object {
+    const val BASS_HZ = 150
   }
 }

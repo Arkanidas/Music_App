@@ -5,7 +5,7 @@ import { usePlayerStore } from '../store/playerStore';
 
 const CHECK_MS = 400;
 const RUN_SECONDS = 10; // how far ahead the clock is set each time
-const MAX_OFF = 0.06; // seconds; you don't see less than this
+const MAX_OFF = 0.06; // seconds; you don't see less than this in the bars
 const JUMP = 1; // seconds; more than this is a jump to another place
 
 // The time in the song as an animated value, which runs smoothly instead of
@@ -15,7 +15,8 @@ const JUMP = 1; // seconds; more than this is a jump to another place
 // It's compared with the real player a few times per second, and at once when you
 // press something. If it's a little off, after a slow start for example, it
 // runs a bit faster or slower for a second, so you never see it hop.
-export function usePlaybackClock(): Animated.Value {
+// `maxOff`: how far it may be off, in seconds.
+export function usePlaybackClock(maxOff = MAX_OFF): Animated.Value {
   const clock = useRef(new Animated.Value(playbackSeconds())).current;
   useEffect(() => {
     let running = false;
@@ -32,7 +33,7 @@ export function usePlaybackClock(): Animated.Value {
       const isRight =
         since > 0 &&
         running === isPlaying &&
-        Math.abs(from + passed - now) < MAX_OFF &&
+        Math.abs(from + passed - now) < maxOff &&
         passed < RUN_SECONDS - 2;
       if (isRight) return;
       const isJump = since === 0 || Math.abs(shown - now) > JUMP;
@@ -69,6 +70,6 @@ export function usePlaybackClock(): Animated.Value {
       unsubscribe();
       clock.stopAnimation();
     };
-  }, [clock]);
+  }, [clock, maxOff]);
   return clock;
 }

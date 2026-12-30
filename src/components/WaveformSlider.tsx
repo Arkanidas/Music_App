@@ -37,6 +37,7 @@ type Props = {
   position: number; // seconds played, for the times under the bars
   onSeek: (seconds: number) => void;
   color?: string; // of the played part; white without one
+  restColor?: string; // of the part that wasn't played yet
 };
 
 // The song's progress drawn as a sound wave: bars standing on a line, the
@@ -54,6 +55,7 @@ export function WaveformSlider({
   position,
   onSeek,
   color = colors.textPrimary,
+  restColor = UNPLAYED,
 }: Props) {
   const [width, setWidth] = useState(0);
   // While dragging: where the finger is (0–1). null when not dragging.
@@ -190,7 +192,7 @@ export function WaveformSlider({
         }}
         {...pan.panHandlers}
       >
-        <Bars heights={heights} grow={grow} color={UNPLAYED} />
+        <Bars heights={heights} grow={grow} color={restColor} />
         {/* The played part: the same bars in colour, seen through a window
             that slides to the right with the music. The bars in it slide
             the other way just as fast, so they stay where they are. */}

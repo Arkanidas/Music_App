@@ -1,5 +1,7 @@
 import { ComponentType } from 'react';
 import { Song } from '../types/music';
+import { ElectronicBackground } from './ElectronicBackground';
+import { HardBackground } from './HardBackground';
 import { HipHopBackground } from './HipHopBackground';
 import { PopBackground } from './PopBackground';
 import { RockBackground } from './RockBackground';
@@ -12,7 +14,9 @@ export type Genre = {
   words: string[]; // a genre with one of these in its name belongs to it
   not?: string[]; // unless one of these is in it too
   color: string; // the played part of the timeline
-  Background: ComponentType<{ isPlaying: boolean }>;
+  restColor?: string; // the rest of it; see-through white without one
+  // songId: null once another genre's song plays, while this one fades out.
+  Background: ComponentType<{ isPlaying: boolean; songId: string | null }>;
 };
 
 // The first one that fits wins, so "pop rock" is pop.
@@ -46,8 +50,70 @@ const GENRES: Genre[] = [
       'g funk',
       'horrorcore',
     ],
+    not: ['edm', 'drill and bass'],
     color: '#A3E635',
     Background: HipHopBackground,
+  },
+  // The fast and hard ones: hardstyle, hard techno, hardcore, frenchcore…
+  {
+    name: 'hard',
+    words: [
+      'hardstyle',
+      'rawstyle',
+      'jumpstyle',
+      'hard techno',
+      'hardtek',
+      'hard dance',
+      'hardcore',
+      'deathcore',
+      'frenchcore',
+      'speedcore',
+      'terrorcore',
+      'breakcore',
+      'uptempo',
+      'gabber',
+    ],
+    color: '#FF2D60',
+    restColor: '#7A5468',
+    Background: HardBackground,
+  },
+  // Electronic, EDM, techno, every kind of house and trance, dubstep…
+  {
+    name: 'electronic',
+    words: [
+      'electro', // also electronic, electronica
+      'edm',
+      'idm',
+      'techno',
+      'house',
+      'trance',
+      'dance',
+      'dubstep',
+      'vaporwave',
+      'synthwave',
+      'chillwave',
+      'drum and bass',
+      'drum n bass',
+      'drum & bass',
+      'dnb',
+      'drill and bass',
+      'future bass',
+      'bass music',
+      'breakbeat',
+      'big beat',
+      'jungle',
+      'garage',
+      'rave',
+      'moombahton',
+      'trip hop',
+      'downtempo',
+      'ambient',
+      'nu disco',
+    ],
+    not: ['dancehall'],
+    color: '#22D3EE',
+    restColor: '#7488A8', // not see-through: the lasers stay behind it
+    Background: ElectronicBackground,
   },
 ];
 
@@ -67,6 +133,9 @@ const TRY_OUT: Record<string, string> = {
   'Red Hot Chili Peppers': 'rock',
   Slayer: 'metal',
   'System Of A Down': 'metal',
+  // "Locked Out Of Heaven (Hardstyle)"
+  BAKI: 'hardstyle',
+  'The Chainsmokers': 'electronic',
   'Van Halen': 'rock',
 };
 
@@ -83,14 +152,17 @@ export function genreOf(
     const tryOut = TRY_OUT[song.artist?.split('/')[0] ?? ''];
     if (tryOut) names.push(tryOut);
   }
-  for (const name of names) {
-    // "Hip-Hop" and "hip hop" are the same.
-    const plain = name.toLowerCase().replace(/-/g, ' ');
-    const has = (word: string) => plain.includes(word);
-    const genre = GENRES.find(
-      ({ words, not }) => words.some(has) && !not?.some(has),
-    );
-    if (genre) return genre;
-  }
-  return null;
+  const looks = names.map(lookOf).filter(look => look !== null);
+  // Hard songs are often called electronic as well. That says less.
+  const hard = looks.find(look => look.name === 'hard');
+  return looks[0]?.name === 'electronic' && hard ? hard : looks[0] ?? null;
+}
+
+function lookOf(genreName: string): Genre | null {
+  // "Hip-Hop" and "hip hop" are the same.
+  const plain = genreName.toLowerCase().replace(/-/g, ' ');
+  const has = (word: string) => plain.includes(word);
+  return (
+    GENRES.find(({ words, not }) => words.some(has) && !not?.some(has)) ?? null
+  );
 }

@@ -21,6 +21,10 @@ export const lyricsFile = (id: string) =>
 export const waveFile = (id: string) =>
   new File(folder('waves'), `${safe(id)}.json`);
 
+// And when its kicks come.
+export const beatFile = (id: string) =>
+  new File(folder('waves'), `${safe(id)}.beat.json`);
+
 // For logging out: everything that was looked up about songs.
 export function deleteSongInfo() {
   for (const name of ['lyrics', 'waves']) {

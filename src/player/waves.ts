@@ -1,44 +1,74 @@
 import { File, Paths } from 'expo-file-system';
 import SoundMeter from '../../modules/sound-meter';
 import { downloadUrl } from '../api/subsonic';
-import { songUri, waveFile } from '../downloads/files';
+import { beatFile, songUri, waveFile } from '../downloads/files';
+import { Beat, findBeat, FRAME } from '../utils/beat';
 import { PIECE_SECONDS, Wave } from '../utils/wave';
 
-// Measures how loud and how high each part of a song sounds, for the bars of
-// the progress bar. That happens once per song: the answer is kept on the
-// phone, so the bars are there at once next time and never change.
+// Listens to songs: how loud and how high each part sounds, for the bars of
+// the progress bar, and when the kicks come, for backgrounds that move to the
+// beat. That happens once per song: the answers are kept on the phone, so
+// they're there at once next time and never change.
 
 // Enough to measure with, and quick to get. Never heard by anyone.
 const BITRATE = 128;
 
-const busy = new Map<string, Promise<Wave>>();
+export const getWave = keep<Wave>(waveFile, songId =>
+  listen(songId, PIECE_SECONDS, ({ power, tone }) => ({
+    loudness: power.map(p => Math.round(10 * Math.log10(p + 1e-10))),
+    tone: tone.map(Math.round),
+  })),
+);
+
+// null: this song has no clear beat.
+export const getBeat = keep<Beat | null>(beatFile, songId =>
+  listen(songId, FRAME, ({ bass }) => {
+    if (!bass) throw new Error('This app was built without bass');
+    return findBeat(bass);
+  }),
+);
+
 let queue: Promise<unknown> = Promise.resolve();
 
-// Asking for the same song twice doesn't measure it twice.
-export function getWave(songId: string): Promise<Wave> {
-  const running = busy.get(songId);
-  if (running) return running;
-  const wave = load(songId).finally(() => busy.delete(songId));
-  busy.set(songId, wave);
-  return wave;
+// Makes a function that gives the answer for a song: from its file, or else
+// by measuring. Asking for the same song twice doesn't measure it twice.
+function keep<T>(
+  fileFor: (songId: string) => File,
+  measure: (songId: string) => Promise<T>,
+) {
+  const busy = new Map<string, Promise<T>>();
+
+  async function load(songId: string): Promise<T> {
+    const file = fileFor(songId);
+    try {
+      if (file.exists) return JSON.parse(await file.text());
+    } catch {} // half a file: measure again
+    // One at a time, to keep the phone quick.
+    const measuring = queue.then(() => measure(songId));
+    queue = measuring.catch(() => {});
+    const answer = await measuring;
+    try {
+      await file.write(JSON.stringify(answer));
+    } catch {}
+    return answer;
+  }
+
+  return (songId: string): Promise<T> => {
+    const running = busy.get(songId);
+    if (running) return running;
+    const answer = load(songId).finally(() => busy.delete(songId));
+    busy.set(songId, answer);
+    return answer;
+  };
 }
 
-async function load(songId: string): Promise<Wave> {
-  const file = waveFile(songId);
-  try {
-    if (file.exists) return JSON.parse(await file.text());
-  } catch {} // half a file: measure again
-  // One at a time, to keep the phone quick.
-  const measuring = queue.then(() => measure(songId));
-  queue = measuring.catch(() => {});
-  const wave = await measuring;
-  try {
-    await file.write(JSON.stringify(wave));
-  } catch {}
-  return wave;
-}
+type Measured = Awaited<ReturnType<NonNullable<typeof SoundMeter>['measure']>>;
 
-async function measure(songId: string): Promise<Wave> {
+async function listen<T>(
+  songId: string,
+  seconds: number,
+  answer: (measured: Measured) => T,
+): Promise<T> {
   if (!SoundMeter) throw new Error('This app was built without SoundMeter');
   // A downloaded song is already here. Otherwise get a small copy of it, and
   // throw that away afterwards.
@@ -50,14 +80,7 @@ async function measure(songId: string): Promise<Wave> {
         idempotent: true,
       });
     }
-    const { power, tone } = await SoundMeter.measure(
-      local ?? copy.uri,
-      PIECE_SECONDS,
-    );
-    return {
-      loudness: power.map(p => Math.round(10 * Math.log10(p + 1e-10))),
-      tone: tone.map(Math.round),
-    };
+    return answer(await SoundMeter.measure(local ?? copy.uri, seconds));
   } finally {
     if (!local && copy.exists) copy.delete();
   }

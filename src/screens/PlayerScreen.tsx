@@ -169,7 +169,11 @@ export function PlayerScreen() {
             </Fade>
             <FadeIn key={tab} style={styles.panel}>
               {tab === 'controls' && (
-                <ControlsPanel song={current} color={genre?.color} />
+                <ControlsPanel
+                  song={current}
+                  color={genre?.color}
+                  restColor={genre?.restColor}
+                />
               )}
               {tab === 'lyrics' && <LyricsPanel song={current} />}
               {tab === 'artist' && (
@@ -200,9 +204,11 @@ export function PlayerScreen() {
 function ControlsPanel({
   song,
   color,
+  restColor,
 }: {
   song: Song;
   color?: string; // of the timeline
+  restColor?: string; // of the part that wasn't played yet
 }) {
   const isPlaying = usePlayerStore(state => state.isPlaying);
   const position = usePlayerStore(state => state.position);
@@ -225,6 +231,7 @@ function ControlsPanel({
         position={position}
         onSeek={setPosition}
         color={color}
+        restColor={restColor}
       />
       <View style={styles.controls}>
         <SmallButton

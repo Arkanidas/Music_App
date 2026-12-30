@@ -26,13 +26,19 @@ private func measure(_ url: URL, _ seconds: Double) throws -> [String: [Double]]
   let channels = Int(format.channelCount)
   let pieceSize = AVAudioFrameCount(format.sampleRate * seconds)
   guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: pieceSize) else {
-    return ["power": [], "tone": []]
+    return ["power": [], "tone": [], "bass": []]
   }
   var power = [Double]()
   var tone = [Double]()
+  var bass = [Double]()
   var previous = [Float](repeating: 0, count: channels)
+  // For the bass: the low tones, below about 150 Hz.
+  let bassStep = Float(1 - exp(-2 * Double.pi * 150 / format.sampleRate))
+  var low = [Float](repeating: 0, count: channels)
+  var lower = [Float](repeating: 0, count: channels)
   var strength = 0.0
   var change = 0.0
+  var lowStrength = 0.0
   var count = 0
 
   func finish() {
@@ -40,8 +46,10 @@ private func measure(_ url: URL, _ seconds: Double) throws -> [String: [Double]]
     power.append(strength / Double(count * channels))
     let ratio = strength > 0 ? min(1, (change / strength).squareRoot() / 2) : 0
     tone.append(asin(ratio) * format.sampleRate / Double.pi)
+    bass.append(lowStrength / Double(count * channels))
     strength = 0
     change = 0
+    lowStrength = 0
     count = 0
   }
 
@@ -57,11 +65,14 @@ private func measure(_ url: URL, _ seconds: Double) throws -> [String: [Double]]
         previous[channel] = sample
         strength += Double(sample * sample)
         change += Double(step * step)
+        low[channel] += bassStep * (sample - low[channel])
+        lower[channel] += bassStep * (low[channel] - lower[channel])
+        lowStrength += Double(lower[channel] * lower[channel])
       }
     }
     count += frames
     if count >= Int(pieceSize) { finish() }
   }
   finish()
-  return ["power": power, "tone": tone]
+  return ["power": power, "tone": tone, "bass": bass]
 }
