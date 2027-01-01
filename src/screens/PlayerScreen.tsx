@@ -19,7 +19,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArtistPanel } from '../components/ArtistPanel';
-import { BubbleReveal } from '../components/BubbleReveal';
 import { CoverImage } from '../components/CoverImage';
 import { ArtistLink } from '../components/ArtistLink';
 import { Fade } from '../components/Fade';
@@ -30,7 +29,6 @@ import { RainbowGlow } from '../components/RainbowGlow';
 import { PlayerTab, PlayerTabs } from '../components/PlayerTabs';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
 import { WaveformSlider } from '../components/WaveformSlider';
-import { useBubbleClose } from '../hooks/useBubbleClose';
 import { useGenre } from '../hooks/useGenre';
 import { useFavouritesStore } from '../store/favouritesStore';
 import { usePlayerStore } from '../store/playerStore';
@@ -44,9 +42,8 @@ const SIDE = 20; // space at the left and right of the page
 const ACTIVE = '#E879F9'; // shuffle / loop when they're on
 const TOP_BAR = 52; // the row with the ⌄ button
 
-// The full player, opened by tapping the Now Playing pill. It bursts out of
-// the pill like a bubble and covers the whole app (no tab bar); ⌄ or the
-// phone's back gesture shrinks it back into the pill (see BubbleReveal).
+// The full player, opened by tapping the Now Playing pill. It covers the
+// whole app (no tab bar); ⌄ or the phone's back gesture closes it.
 // It has two sections:
 //  • Top (always the same): the cover, title, artist (tap it for their
 //    page), ♥ and ⋮.
@@ -71,9 +68,6 @@ export function PlayerScreen() {
   const backdrop = useRef<ComponentRef<typeof View>>(null);
   const menuButton = useRef<ComponentRef<typeof View>>(null);
 
-  // ⌄ and the back gesture shrink the bubble first, then leave the page.
-  const { closing, onClosed } = useBubbleClose();
-
   // The cover is 78% of the page's width, but never taller than 36% of the
   // screen, so the bottom section still fits on shorter phones.
   const coverSize = Math.min(width * 0.78, height * 0.36, 364);
@@ -81,12 +75,10 @@ export function PlayerScreen() {
   if (!current) {
     // Nothing loaded (e.g. the queue was cleared): just a way back.
     return (
-      <BubbleReveal closing={closing} onClosed={onClosed}>
-        <View style={[styles.page, { paddingTop: insets.top }]}>
-          <CloseButton onPress={navigation.goBack} />
-          <Text style={styles.empty}>Nothing is playing</Text>
-        </View>
-      </BubbleReveal>
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        <CloseButton onPress={navigation.goBack} />
+        <Text style={styles.empty}>Nothing is playing</Text>
+      </View>
     );
   }
 
@@ -96,105 +88,99 @@ export function PlayerScreen() {
     );
 
   return (
-    // BubbleReveal: the opening and closing animation.
     // OwnBlurTarget: lets the song menu blur this page behind it.
-    <BubbleReveal closing={closing} onClosed={onClosed}>
-      <OwnBlurTarget>
-        <View style={[styles.page, { paddingTop: insets.top }]}>
-          {/* Dark purple fading to black, and on top of that the moving
+    <OwnBlurTarget>
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        {/* Dark purple fading to black, and on top of that the moving
               background of the song's genre, if it has one. */}
-          <BlurTargetView ref={backdrop} style={StyleSheet.absoluteFill}>
-            <LinearGradient
-              colors={[colors.backgroundTop, colors.background]}
-              locations={[0, 0.6]}
-              style={StyleSheet.absoluteFill}
-            />
-            <GenreBackground genre={genre} />
-          </BlurTargetView>
-
-          <CloseButton onPress={navigation.goBack} />
-
-          {/* ── Top section: cover, title, artist, ♥, ⋮ ── */}
-          <View style={styles.top}>
-            <View style={styles.cover}>
-              <CoverImage
-                source={current.coverArt}
-                size={coverSize}
-                radius={coverSize * 0.12}
-              />
-            </View>
-
-            <View style={styles.titleRow}>
-              <View style={styles.titleText}>
-                <Text style={styles.title} numberOfLines={1}>
-                  {current.title}
-                </Text>
-                <ArtistLink
-                  artistId={current.artistId}
-                  name={current.artist}
-                  style={styles.artist}
-                  numberOfLines={1}
-                />
-              </View>
-              <HeartButton
-                isFavourite={isFavourite}
-                onPress={() => toggleFavourite(current.id)}
-              />
-              <Pressable
-                ref={menuButton}
-                onPress={openMenu}
-                hitSlop={8}
-                style={styles.iconButton}
-                accessibilityRole="button"
-                accessibilityLabel="More options"
-              >
-                <MaterialCommunityIcons
-                  name="dots-vertical"
-                  size={26}
-                  color={colors.textPrimary}
-                />
-              </Pressable>
-            </View>
-          </View>
-
-          {/* ── Bottom section: the open panel, then the icons ── */}
-          <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-            {/* A panel of its own, unless the genre has a background: that
-                one runs on behind the whole page. */}
-            <Fade visible={!genre}>
-              <LinearGradient
-                colors={['#1E1236', colors.background]}
-                style={[StyleSheet.absoluteFill, styles.bottomFill]}
-              />
-            </Fade>
-            <FadeIn key={tab} style={styles.panel}>
-              {tab === 'controls' && (
-                <ControlsPanel
-                  song={current}
-                  color={genre?.color}
-                  restColor={genre?.restColor}
-                />
-              )}
-              {tab === 'lyrics' && <LyricsPanel song={current} />}
-              {tab === 'artist' && (
-                <ArtistPanel
-                  name={current.artist}
-                  artistId={current.artistId}
-                />
-              )}
-            </FadeIn>
-
-            <PlayerTabs selected={tab} onSelect={setTab} backdrop={backdrop} />
-          </View>
-
-          <SongMenu
-            song={menu ? current : null}
-            anchor={menu}
-            onClose={() => setMenu(null)}
+        <BlurTargetView ref={backdrop} style={StyleSheet.absoluteFill}>
+          <LinearGradient
+            colors={[colors.backgroundTop, colors.background]}
+            locations={[0, 0.6]}
+            style={StyleSheet.absoluteFill}
           />
+          <GenreBackground genre={genre} />
+        </BlurTargetView>
+
+        <CloseButton onPress={navigation.goBack} />
+
+        {/* ── Top section: cover, title, artist, ♥, ⋮ ── */}
+        <View style={styles.top}>
+          <View style={styles.cover}>
+            <CoverImage
+              source={current.coverArt}
+              size={coverSize}
+              radius={coverSize * 0.12}
+            />
+          </View>
+
+          <View style={styles.titleRow}>
+            <View style={styles.titleText}>
+              <Text style={styles.title} numberOfLines={1}>
+                {current.title}
+              </Text>
+              <ArtistLink
+                artistId={current.artistId}
+                name={current.artist}
+                style={styles.artist}
+                numberOfLines={1}
+              />
+            </View>
+            <HeartButton
+              isFavourite={isFavourite}
+              onPress={() => toggleFavourite(current.id)}
+            />
+            <Pressable
+              ref={menuButton}
+              onPress={openMenu}
+              hitSlop={8}
+              style={styles.iconButton}
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+            >
+              <MaterialCommunityIcons
+                name="dots-vertical"
+                size={26}
+                color={colors.textPrimary}
+              />
+            </Pressable>
+          </View>
         </View>
-      </OwnBlurTarget>
-    </BubbleReveal>
+
+        {/* ── Bottom section: the open panel, then the icons ── */}
+        <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
+          {/* A panel of its own, unless the genre has a background: that
+                one runs on behind the whole page. */}
+          <Fade visible={!genre}>
+            <LinearGradient
+              colors={['#1E1236', colors.background]}
+              style={[StyleSheet.absoluteFill, styles.bottomFill]}
+            />
+          </Fade>
+          <FadeIn key={tab} style={styles.panel}>
+            {tab === 'controls' && (
+              <ControlsPanel
+                song={current}
+                color={genre?.color}
+                restColor={genre?.restColor}
+              />
+            )}
+            {tab === 'lyrics' && <LyricsPanel song={current} />}
+            {tab === 'artist' && (
+              <ArtistPanel name={current.artist} artistId={current.artistId} />
+            )}
+          </FadeIn>
+
+          <PlayerTabs selected={tab} onSelect={setTab} backdrop={backdrop} />
+        </View>
+
+        <SongMenu
+          song={menu ? current : null}
+          anchor={menu}
+          onClose={() => setMenu(null)}
+        />
+      </View>
+    </OwnBlurTarget>
   );
 }
 

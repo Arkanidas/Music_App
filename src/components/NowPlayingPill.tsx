@@ -2,13 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  ComponentProps,
-  ComponentRef,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { ComponentProps, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -25,7 +19,6 @@ import { useTurning } from '../hooks/useTurning';
 import { usePlayerStore } from '../store/playerStore';
 import { colors } from '../theme/colors';
 import { shorten } from '../utils/format';
-import { bubbleAnchor } from './BubbleReveal';
 import { CoverImage } from './CoverImage';
 import { Equalizer } from './Equalizer';
 import { ProgressRing } from './ProgressRing';
@@ -96,8 +89,7 @@ export const watchOutsideTaps = {
 // The "Now Playing" pill (NowPlayingDock.tsx puts it on every page), like Spotify's mini player.
 //  • Resting: a spinning cover, a moving equalizer, "Now Playing" and the
 //    song. A thin violet line around the cover fills up as the song plays.
-//  • Tap: opens the player, which bursts out of the pill like a bubble
-//    (see BubbleReveal.tsx).
+//  • Tap: opens the player.
 //  • Press and hold: the pill shrinks a little and starts to glow; after
 //    350 ms a light vibration, and it grows out to both sides into ⏮ ⏯ ⏭ controls, which close again
 //    after 3 s without a touch, or with a quick tap anywhere else. The rest
@@ -127,36 +119,10 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
   const title = useRef(new Animated.Value(1)).current; // the text's opacity
   const buttons = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pillRef = useRef<ComponentRef<typeof View>>(null);
 
   // ── Opening the player ──
-  // Finds where the pill is on screen, so the player's bubble can grow out
-  // of exactly that spot (and later shrink back into it).
-  const measurePill = (
-    done: (rect: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    }) => void,
-  ) => {
-    if (!pillRef.current) return done({ x: 0, y: 0, width: 0, height: 0 });
-    pillRef.current.measureInWindow((x, y, w, h) =>
-      done({ x, y, width: w, height: h }),
-    );
-  };
-  useEffect(() => {
-    bubbleAnchor.measure = measurePill;
-    return () => {
-      bubbleAnchor.measure = null;
-    };
-  });
-
   const openPlayer = () => {
-    measurePill(rect => {
-      bubbleAnchor.origin = rect.width > 0 ? rect : null;
-      onOpenPlayer();
-    });
+    onOpenPlayer();
     // Tapped from the open controls: they close behind the player.
     if (open) close();
   };
@@ -329,7 +295,6 @@ export function NowPlayingPill({ onOpenPlayer, blurTarget }: Props) {
         accessibilityHint="Opens the player. Hold for play controls."
       >
         <Animated.View
-          ref={pillRef}
           onLayout={(e: LayoutChangeEvent) => {
             if (!open) restWidth.current = e.nativeEvent.layout.width;
           }}

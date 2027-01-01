@@ -12,8 +12,8 @@ import { Song } from '../types/music';
 import { BottomTabs } from './BottomTabs';
 import type { TabParamList } from './BottomTabs';
 
-// The app's top level: all the tabs, the full player, which bursts out of
-// the Now Playing pill over them (covering the tab bar), and artist pages.
+// The app's top level: all the tabs, the full player over them
+// (covering the tab bar), and artist pages.
 export type RootStackParamList = {
   Login: undefined;
   Tabs: NavigatorScreenParams<TabParamList> | undefined;
@@ -51,13 +51,8 @@ export function RootStack() {
       <Stack.Screen
         name="Player"
         component={PlayerScreen}
-        options={{
-          // No built-in animation and a see-through background: the page
-          // animates itself, growing out of the pill like a bubble while
-          // the app stays visible behind it (see BubbleReveal.tsx).
-          presentation: 'transparentModal',
-          animation: 'none',
-        }}
+        // The same quick fade as the pages below.
+        options={{ presentation: 'transparentModal', animation: 'fade' }}
       />
       <Stack.Screen
         name="Artist"

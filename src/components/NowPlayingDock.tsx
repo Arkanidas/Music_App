@@ -72,8 +72,8 @@ export function NowPlayingDock({ blurTarget }: Props) {
   return (
     <Layer>
       <Animated.View
-        // While the player is open the pill is only invisible, not gone: the
-        // player's bubble has to know where to shrink back to.
+        // While the player is open the pill is only invisible, not gone, so
+        // it's back at once when the player closes.
         style={[styles.dock, { bottom }, playerOpen && styles.hidden]}
         // "box-none": taps next to the pill go to the page.
         pointerEvents={playerOpen ? 'none' : 'box-none'}
