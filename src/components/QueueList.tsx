@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import {
   ComponentRef,
   ReactElement,
@@ -242,6 +243,9 @@ export function QueueList({
     setHoldingId(null);
     const index = songsRef.current.findIndex(song => song.id === id);
     if (index < 0) return; // it was removed during the hold
+    // A short, light tap from the phone's vibration motor, so you can feel
+    // the moment the song comes loose and can be moved.
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     // Where the row is tells how far the list is really scrolled. The phone's
     // own reports of that can be late or missing, so don't rely on them.
     scroll.offset = Math.max(0, index * ROW_HEIGHT - drag.startTop);

@@ -41,6 +41,14 @@ export const fetchAlbum = async (id: string): Promise<Album> =>
 export const fetchAlbums = (ids: string[]): Promise<Album[]> =>
   mapLimit(ids, 6, fetchAlbum);
 
+// Albums (without songs) that match a text: in their name or their artist's.
+export async function searchAlbums(query: string): Promise<SubsonicAlbum[]> {
+  const { searchResult3 } = await request<{
+    searchResult3?: { album?: SubsonicAlbum[] };
+  }>('search3', { query, artistCount: 0, albumCount: 500, songCount: 0 });
+  return searchResult3?.album ?? [];
+}
+
 // A list of albums (without songs). type: 'recent' = last played, 'frequent'
 // = most played, 'byYear' = by release year.
 export async function getAlbumList(

@@ -44,6 +44,13 @@ const HEAD = { x: 0.76, y: 0.67 }; // the middle of the headshell
 const ARM_WIDTH = 1.3; // the arm's drawing is wider than the record
 const ARM_REST_DEG = -31; // swung out to the right, off the record
 
+// The colours of the tonearm: dark brown wood on a metal tube. The lamp is at
+// the top left, so the wood goes from a lighter to a darker brown.
+const WOOD_LIGHT = '#8A5A36';
+const WOOD_DARK = '#4F301C';
+const WOOD_EDGE = '#C79D72'; // the thin light line around each wooden part
+const METAL_EDGE = '#BDB3A6'; // both sides of the tube; its middle is white
+
 // A fixed "random" number for each groove (0–1). Math.random() would give
 // different grooves on every render; this always gives the same pattern.
 function pseudoRandom(i: number) {
@@ -296,8 +303,8 @@ const Tonearm = memo(function TonearmDrawing({ size }: { size: number }) {
           width={length * size}
           height={width * size}
           rx={size * 0.012}
-          fill="url(#armViolet)"
-          stroke={colors.accentLight}
+          fill="url(#armWood)"
+          stroke={WOOD_EDGE}
           strokeOpacity={0.45}
           strokeWidth={1}
         />
@@ -308,9 +315,9 @@ const Tonearm = memo(function TonearmDrawing({ size }: { size: number }) {
   return (
     <Svg width={size * ARM_WIDTH} height={size}>
       <Defs>
-        <LinearGradient id="armViolet" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={colors.accent} />
-          <Stop offset="1" stopColor={colors.accentDeep} />
+        <LinearGradient id="armWood" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={WOOD_LIGHT} />
+          <Stop offset="1" stopColor={WOOD_DARK} />
         </LinearGradient>
       </Defs>
       {/* A soft shadow, away from the lamp at the top left. */}
@@ -323,7 +330,12 @@ const Tonearm = memo(function TonearmDrawing({ size }: { size: number }) {
         fill="none"
       />
       {/* The metal tube, with a light line along the middle. */}
-      <Path d={tube} stroke="#B9AECF" strokeWidth={size * 0.024} fill="none" />
+      <Path
+        d={tube}
+        stroke={METAL_EDGE}
+        strokeWidth={size * 0.024}
+        fill="none"
+      />
       <Path d={tube} stroke="#FFFFFF" strokeWidth={size * 0.012} fill="none" />
       {block(weight, pivot, 0.115, 0.075)}
       {block(head, bend, 0.14, 0.078)}
@@ -332,8 +344,8 @@ const Tonearm = memo(function TonearmDrawing({ size }: { size: number }) {
         cx={pivot.x}
         cy={pivot.y}
         r={size * 0.075}
-        fill="url(#armViolet)"
-        stroke={colors.accentLight}
+        fill="url(#armWood)"
+        stroke={WOOD_EDGE}
         strokeOpacity={0.45}
         strokeWidth={1}
       />

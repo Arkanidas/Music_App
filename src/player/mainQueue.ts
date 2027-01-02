@@ -25,11 +25,18 @@ export async function playSong(song: Song) {
   } catch {}
 }
 
-// Plays an album, and then other songs by the same artist.
-export async function playAlbumSongs(songs: Song[], albumId: string) {
-  usePlayerStore.getState().playList(songs, albumId);
+// Plays an album, from one of its songs or from the top, and then other songs
+// by the same artist. `sourceId` tells which page is playing.
+export async function playAlbumSongs(
+  songs: Song[],
+  sourceId: string,
+  artistId = songs[0]?.artistId,
+  albumId = sourceId,
+  startIndex?: number,
+) {
+  usePlayerStore.getState().playList(songs, sourceId, startIndex);
   try {
-    if (songs.length > 0) await addArtist(songs[0].artistId, albumId, albumId);
+    if (artistId) await addArtist(artistId, albumId, sourceId);
   } catch {}
 }
 

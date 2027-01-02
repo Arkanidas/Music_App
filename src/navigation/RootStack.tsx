@@ -1,7 +1,9 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { Release } from '../api/artists';
 import { AddToPlaylistScreen } from '../screens/AddToPlaylistScreen';
 import { AddSongsScreen } from '../screens/AddSongsScreen';
+import { AlbumScreen } from '../screens/AlbumScreen';
 import { ArtistScreen } from '../screens/ArtistScreen';
 import { ConnectionScreen } from '../screens/ConnectionScreen';
 import { LoginScreen } from '../screens/LoginScreen';
@@ -20,6 +22,8 @@ export type RootStackParamList = {
   Player: undefined;
   // An artist's page, opened from any artist name (see useOpenArtist).
   Artist: { artistId: string };
+  // An album's page, from an artist's Discography.
+  Album: { album: Release; artist: { id: string; name: string } };
   // Pick playlists for a song, from its menu (see useAddToPlaylist).
   AddToPlaylist: { song: Song };
   // Make a playlist, from the + on the Playlists page.
@@ -57,6 +61,11 @@ export function RootStack() {
       <Stack.Screen
         name="Artist"
         component={ArtistScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <Stack.Screen
+        name="Album"
+        component={AlbumScreen}
         options={{ animation: 'slide_from_right' }}
       />
       {/* These open with the same quick fade as the search page. */}

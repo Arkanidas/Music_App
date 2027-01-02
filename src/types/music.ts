@@ -6,6 +6,7 @@ export type Song = {
   id: string;
   title: string;
   track: number; // position on the album, starting at 1
+  disc?: number; // which CD it's on, if the album has several
   duration: number; // length in seconds, e.g. 214 = 3:34
   artist: string;
   artistId: string;

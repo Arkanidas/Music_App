@@ -31,7 +31,6 @@ import { ArtistPhoto } from '../components/ArtistPhoto';
 import { CoverImage } from '../components/CoverImage';
 import { MenuAnchor, SongMenu } from '../components/SongMenu';
 import { SortMenu, SortOption } from '../components/SortMenu';
-import { playAlbumSongs } from '../player/mainQueue';
 import { usePillSpace } from '../navigation/GlassTabBar';
 import type { RootStackParamList } from '../navigation/RootStack';
 import { useFavouritesStore } from '../store/favouritesStore';
@@ -72,7 +71,8 @@ const MENU_OPTIONS: SortOption<MenuAction>[] = [
 //    pull down.
 //  • Follow, ⋮ (play next / add all to queue), shuffle and play.
 //  • Popular: the 6 songs you played most, and "See all" for every song.
-//  • Discography: albums and singles, with filter chips. Tap one to play it.
+//  • Discography: albums and singles, with filter chips. Tap one to
+//    open its page.
 //  • About: a second photo, the start of the bio ("Read more..." opens the
 //    rest) and genres.
 //  • Also on your Pi: similar artists that are in your library.
@@ -374,7 +374,14 @@ export function ArtistScreen() {
             <ReleaseCard
               key={release.id}
               release={release}
-              onPress={() => playAlbumSongs(release.songs, release.id)}
+              onPress={() =>
+                navigation.dispatch(
+                  StackActions.push('Album', {
+                    album: release,
+                    artist: { id: artist.id, name: artist.name },
+                  }),
+                )
+              }
             />
           ))}
         </ScrollView>
@@ -576,7 +583,7 @@ function ReleaseCard({
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`Play ${release.name}`}
+      accessibilityLabel={`Open ${release.name}`}
     >
       <CoverImage source={release.coverArt} size={CARD} radius={18} />
       <Text style={styles.cardTitle} numberOfLines={1}>

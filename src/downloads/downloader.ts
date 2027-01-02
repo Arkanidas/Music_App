@@ -26,6 +26,11 @@ const COVER_SIZE = 270; // big enough for the player page
 // A real song is never this small: it's an error message from the Pi.
 const MIN_BYTES = 10_000;
 
+// Albums are downloaded like playlists. Their id starts with this, because the
+// Pi doesn't know them as a playlist.
+const ALBUM = 'album-';
+export const albumPageId = (albumId: string) => ALBUM + albumId;
+
 const busy = new Map<string, AbortController>(); // song id → its stop button
 const tries = new Map<string, number>(); // how often a song went wrong
 
@@ -310,6 +315,7 @@ async function followPlaylists() {
   const { list, revision } = usePlaylistStore.getState();
   const likes = useFavouritesStore.getState();
   for (const id of Object.keys(downloads().playlists)) {
+    if (id.startsWith(ALBUM)) continue; // AlbumScreen keeps those up to date
     const version =
       id === LIKED_ID
         ? `${likes.revision}/${Object.keys(likes.songIds).length}`

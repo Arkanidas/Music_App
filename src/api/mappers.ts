@@ -10,6 +10,7 @@ export type SubsonicSong = {
   id: string;
   title: string;
   track?: number;
+  discNumber?: number;
   duration?: number;
   artist?: string;
   artistId?: string;
@@ -59,6 +60,7 @@ export function toSong(song: SubsonicSong): Song {
     id: song.id,
     title: song.title,
     track: song.track ?? 0,
+    disc: song.discNumber,
     duration: song.duration ?? 0,
     artist: song.artist || 'Unknown artist',
     artistId: song.artistId ?? '',
